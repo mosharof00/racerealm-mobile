@@ -30,8 +30,11 @@ class _AllRecersScreenState extends State<AllRecersScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.eventSlug != null && widget.eventSlug!.isNotEmpty) {
-      raceStatusRxObj.fetchRaceStatus(widget.eventSlug!);
+    final slug = widget.eventSlug;
+    if (slug != null && slug.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) raceStatusRxObj.fetchRaceStatus(slug);
+      });
     }
   }
 
@@ -115,8 +118,10 @@ class _AllRecersScreenState extends State<AllRecersScreen> {
         body: StreamBuilder<RaceStatusModel>(
           stream: raceStatusRxObj.getRaceStatusData,
           builder: (context, snapshot) {
-            final participants = snapshot.data?.data?.participants ?? [];
-            final summary = snapshot.data?.data?.summary;
+            final result = snapshot.data;
+            final data = result?.eventSlug == widget.eventSlug ? result?.data : null;
+            final participants = data?.participants ?? [];
+            final summary = data?.summary;
             final totalCount = summary?.total ?? participants.length;
 
             final filteredParticipants = participants.where((p) {
@@ -177,8 +182,9 @@ class _AllRecersScreenState extends State<AllRecersScreen> {
                             width: 24.w,
                             child: Checkbox(
                               value: selectAll,
-                              onChanged: (val) =>
-                                  _toggleSelectAll(val, filteredParticipants),
+                              onChanged: filteredParticipants.isEmpty
+                                  ? null
+                                  : (val) => _toggleSelectAll(val, filteredParticipants),
                               checkColor: Colors.white,
                               activeColor: AppColor.c2196F3,
                               side: const BorderSide(color: AppColor.c707171),

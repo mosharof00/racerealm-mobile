@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 class RaceStatusModel {
+  final String? eventSlug;
   bool? success;
   int? code;
   String? message;
@@ -8,6 +9,7 @@ class RaceStatusModel {
   String? timestamp;
 
   RaceStatusModel({
+    this.eventSlug,
     this.success,
     this.code,
     this.message,
@@ -16,12 +18,14 @@ class RaceStatusModel {
   });
 
   RaceStatusModel copyWith({
+    String? eventSlug,
     bool? success,
     int? code,
     String? message,
     Data? data,
     String? timestamp,
   }) => RaceStatusModel(
+    eventSlug: eventSlug ?? this.eventSlug,
     success: success ?? this.success,
     code: code ?? this.code,
     message: message ?? this.message,

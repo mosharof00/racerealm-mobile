@@ -16,21 +16,20 @@ final class RaceStatusRx extends RxResponseInt<RaceStatusModel> {
 
   ValueStream<RaceStatusModel> get getRaceStatusData => dataFetcher.stream;
 
-  Future<void> fetchRaceStatus(
-    String slug, {
-    String? raceStatus,
-  }) async {
+  int _latestRequest = 0;
+
+  Future<void> fetchRaceStatus(String slug, {String? raceStatus}) async {
+    final request = ++_latestRequest;
+    isLoading.value = true;
     try {
-      isLoading.value = true;
-      final res = await api.getRaceStatus(
-        slug,
-        raceStatus: raceStatus,
-      );
-      dataFetcher.sink.add(res);
+      final res = await api.getRaceStatus(slug, raceStatus: raceStatus);
+      if (request == _latestRequest) {
+        dataFetcher.sink.add(res.copyWith(eventSlug: slug));
+      }
     } catch (error) {
-      handleErrorWithReturn(error);
+      if (request == _latestRequest) handleErrorWithReturn(error);
     } finally {
-      isLoading.value = false;
+      if (request == _latestRequest) isLoading.value = false;
     }
   }
 

@@ -431,7 +431,6 @@ class _OrganizerHomeScreenState extends State<OrganizerHomeScreen> {
                     CustomSaveButton(
                       onCall: () {
                         if (selectedEvent?.slug != null) {
-                          raceStatusRxObj.fetchRaceStatus(selectedEvent!.slug!);
                           NavigationService.navigateTo(
                             Routes.allRecersScreen,
                             arguments: selectedEvent!.slug,

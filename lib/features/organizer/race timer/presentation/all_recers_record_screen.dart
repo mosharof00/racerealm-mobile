@@ -33,6 +33,7 @@ class _AllRecersRecordScreenState extends State<AllRecersRecordScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = "";
   bool _isInit = true;
+  String? _eventSlug;
 
   @override
   void initState() {
@@ -47,10 +48,13 @@ class _AllRecersRecordScreenState extends State<AllRecersRecordScreen> {
       final slug =
           widget.eventSlug ??
           (ModalRoute.of(context)?.settings.arguments as String?);
-      if (slug != null && slug.isNotEmpty) {
-        raceStatusRxObj.fetchRaceStatus(slug);
-      }
+      _eventSlug = slug;
       _isInit = false;
+      if (slug != null && slug.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) raceStatusRxObj.fetchRaceStatus(slug);
+        });
+      }
     }
   }
 
@@ -425,7 +429,8 @@ class _AllRecersRecordScreenState extends State<AllRecersRecordScreen> {
       body: StreamBuilder<RaceStatusModel>(
         stream: raceStatusRxObj.getRaceStatusData,
         builder: (context, snapshot) {
-          final data = snapshot.data?.data;
+          final result = snapshot.data;
+          final data = result?.eventSlug == _eventSlug ? result?.data : null;
           final summary = data?.summary;
           final apiParticipants = data?.participants ?? [];
 
