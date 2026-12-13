@@ -22,6 +22,8 @@ The email login and race workflows can use the local API without Firebase or Str
 
 Start the event online to save the race and roster to the phone. During the race, tap a bib to record its finish or use **No Bib** to save a time for later assignment. After leaving the race, reopen it from **Race Timer** on the Organizer home screen. The board shows the number of finishes awaiting sync and retries while open. Reconnect and sync the queue before ending the race. Use one timing phone per event for the current workflow.
 
+In **Keypad**, enter a bib and tap **Enter** to queue it. **Record next finish** uses the first queued bib, and **Record same time** saves one elapsed time for all queued bibs. To record a typed bib immediately, tap **Record bib finish**. The phone saves the queue with the race, including while offline.
+
 ## Race timer regression
 
 Seed the backend with `LocalRaceDemoSeeder`. On the Android emulator, run:

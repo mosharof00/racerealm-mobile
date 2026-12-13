@@ -29,6 +29,16 @@ Future<void> tapText(WidgetTester tester, String label) async {
   await tester.pump(const Duration(milliseconds: 400));
 }
 
+Future<void> tapBibDigits(WidgetTester tester, String bib) async {
+  for (final digit in bib.split('')) {
+    final finder = find.byKey(ValueKey('timing-digit-$digit'));
+    final button = await waitFor(tester, finder);
+    await tester.ensureVisible(button);
+    await tester.tap(await waitFor(tester, finder.hitTestable()));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets('Organizer can resume and sync offline bib and No Bib finishes', (
@@ -178,6 +188,14 @@ void main() {
       await tester.tap(number);
       await waitFor(tester, bib('102', RacerStatus.finished));
 
+      await tapText(tester, 'Keypad');
+      await tapBibDigits(tester, '103');
+      await tapText(tester, 'Enter');
+      await waitFor(tester, find.text('Queued bibs (1)'));
+      await tapBibDigits(tester, '104');
+      await tapText(tester, 'Enter');
+      await waitFor(tester, find.text('Queued bibs (2)'));
+      expect(find.text('Pending sync: 2'), findsOneWidget);
       if (phase == 'save') return;
 
       Navigator.of(tester.element(find.text('Race Control').first)).pop();
@@ -189,6 +207,16 @@ void main() {
     expect(bib('101', RacerStatus.finished), findsOneWidget);
     expect(bib('102', RacerStatus.finished), findsOneWidget);
 
+    final owner = currentTimingOwner()!;
+    final session = (await TimingJournal.instance.recoverableSessions(
+      owner,
+    )).single;
+    final ids = {for (final runner in session.runners) runner.bib: runner.id};
+    expect(await TimingJournal.instance.queuedRunners(session.runKey), [
+      ids['103'],
+      ids['104'],
+    ]);
+
     await tapText(tester, 'End race');
     await tester.tap(find.widgetWithText(FilledButton, 'End race'));
     await waitFor(
@@ -196,24 +224,52 @@ void main() {
       find.text('Sync all saved finishes before ending the race.'),
     );
 
+    await tapText(tester, 'Keypad');
+    await tapBibDigits(tester, '999');
+    await tapText(tester, 'Enter');
+    await waitFor(tester, find.text('This bib is not on the start list.'));
+    await tapText(tester, 'Clear');
+    await tapBibDigits(tester, '103');
+    await tapText(tester, 'Enter');
+    await waitFor(tester, find.text('This runner is already queued.'));
+    await tapText(tester, 'Clear');
+
+    await tapText(tester, 'Record same time');
+    await waitFor(tester, find.text('Pending sync: 4'));
+    await tapBibDigits(tester, '105');
+    await tapText(tester, 'Enter');
+    await waitFor(tester, find.text('Queued bibs (1)'));
+    await tapBibDigits(tester, '106');
+    await tapText(tester, 'Enter');
+    await waitFor(tester, find.text('Queued bibs (2)'));
+    await tapText(tester, 'Record next finish');
+    await waitFor(tester, find.text('Queued bibs (1)'));
+    await tapText(tester, 'Record next finish');
+    await waitFor(tester, find.text('Pending sync: 6'));
+    await tapBibDigits(tester, '107');
+    await tapText(tester, 'Record bib finish');
+    await waitFor(tester, find.text('Pending sync: 7'));
+
     offline = false;
-    await tapText(tester, 'Sync now');
     for (var attempt = 0; loseFinishReply && attempt < 60; attempt++) {
       await tester.pump(const Duration(milliseconds: 200));
     }
     expect(lostReplies, resume ? 1 : 2);
     await waitFor(tester, find.text('Pending sync: 0'));
 
-    final owner = currentTimingOwner()!;
-    final session = (await TimingJournal.instance.recoverableSessions(
-      owner,
-    )).single;
     final saved = await TimingJournal.instance.captures(session.runKey);
-    expect(saved.length, 2);
-    expect(saved.first.originalAttendeeId, isNotNull);
-    expect(saved.last.originalAttendeeId, isNull);
-    expect(saved.last.assignmentSynced, isTrue);
-    expect(saved.last.elapsedMs, greaterThanOrEqualTo(saved.first.elapsedMs));
+    expect(saved.length, 7);
+    expect(saved[0].originalAttendeeId, ids['101']);
+    expect(saved[1].attendeeId, ids['102']);
+    expect(saved[1].originalAttendeeId, isNull);
+    expect(saved[1].assignmentSynced, isTrue);
+    expect(saved.map((capture) => capture.attendeeId), [
+      for (var bib = 101; bib <= 107; bib++) ids[bib.toString()],
+    ]);
+    expect(saved[2].elapsedMs, saved[3].elapsedMs);
+    expect(saved[4].elapsedMs, lessThan(saved[5].elapsedMs));
+    expect(saved[5].elapsedMs, lessThan(saved[6].elapsedMs));
+    expect(await TimingJournal.instance.queuedRunners(session.runKey), isEmpty);
     final path = '/v1/events/${session.eventSlug}/race/participants';
     final response = await dio.get<Map<String, dynamic>>(path);
     final data = response.data!['data'] as Map<String, dynamic>;

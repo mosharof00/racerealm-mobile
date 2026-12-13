@@ -20,6 +20,7 @@ class TimingController extends ChangeNotifier {
     receiveTimeout: const Duration(seconds: 10),
   );
   List<TimingCapture> captures = const [];
+  List<int> queue = const [];
   TimingClock? clock;
   String? syncMessage;
   String? localMessage;
@@ -34,6 +35,7 @@ class TimingController extends ChangeNotifier {
   int get pending => captures.where((item) => item.pending).length;
   int get elapsedMs => clock?.elapsedMs ?? 0;
   bool get canRecord => clock != null && !ending && !ended;
+  bool get _canWrite => canRecord && currentTimingOwner() == session.owner;
 
   String get _endpoint =>
       '/v1/events/${session.eventSlug}/race/finish-captures';
@@ -71,9 +73,51 @@ class TimingController extends ChangeNotifier {
   }
 
   Future<void> record(int? runnerId) async {
-    if (!canRecord || currentTimingOwner() != session.owner) return;
+    if (!_canWrite) return;
     final elapsed = elapsedMs;
     await _save(() => _journal.capture(session, elapsed, runnerId));
+  }
+
+  Future<bool> submitBib(String bib, {required bool finish}) async {
+    if (!_canWrite) return false;
+    final elapsed = elapsedMs;
+    final matches = session.runners.where((runner) => runner.bib == bib);
+    final runner = bib.isNotEmpty && matches.length == 1
+        ? matches.single
+        : null;
+    if (runner == null) {
+      localMessage = matches.length > 1
+          ? 'More than one runner has this bib. Choose the runner from the grid.'
+          : 'This bib is not on the start list.';
+      _notify();
+      return false;
+    }
+    if (captures.any((capture) => capture.attendeeId == runner.id)) {
+      localMessage = 'This runner already has a finish.';
+      _notify();
+      return false;
+    }
+    if (!finish && queue.contains(runner.id)) {
+      localMessage = 'This runner is already queued.';
+      _notify();
+      return false;
+    }
+    return _save(
+      () => finish
+          ? _journal.capture(session, elapsed, runner.id)
+          : _journal.enqueue(session, runner.id),
+    );
+  }
+
+  Future<void> recordQueued({required bool all}) async {
+    if (!_canWrite || queue.isEmpty) return;
+    final elapsed = elapsedMs;
+    await _save(() => _journal.captureQueued(session, elapsed, all: all));
+  }
+
+  Future<void> removeQueued(int runnerId) async {
+    if (!_canWrite) return;
+    await _save(() => _journal.dequeue(session.runKey, runnerId));
   }
 
   Future<void> assign(String operationId, int runnerId) async {
@@ -81,24 +125,27 @@ class TimingController extends ChangeNotifier {
     await _save(() => _journal.assign(session, operationId, runnerId));
   }
 
-  Future<void> _save(Future<void> Function() operation) async {
+  Future<bool> _save(Future<void> Function() operation) async {
     ++_writes;
     try {
       await operation();
       localMessage = null;
       await _reload();
+      unawaited(sync());
+      return true;
     } catch (_) {
       localMessage =
           'Could not save that change. Check the finish list and try again.';
+      return false;
     } finally {
       --_writes;
       _notify();
     }
-    unawaited(sync());
   }
 
   Future<void> _reload() async {
     captures = await _journal.captures(session.runKey);
+    queue = await _journal.queuedRunners(session.runKey);
   }
 
   Future<void> sync() {
@@ -110,10 +157,9 @@ class TimingController extends ChangeNotifier {
   }
 
   Future<void> _sendPending() async {
+    String? feedback;
     try {
       await _reload();
-      syncMessage = null;
-      _notify();
       for (final item in captures.where((item) => item.pending)) {
         try {
           if (!item.synced) await _sendCapture(item);
@@ -121,7 +167,7 @@ class TimingController extends ChangeNotifier {
         } on DioException catch (error) {
           final status = error.response?.statusCode;
           if (status == 409 || status == 422 || status == 404) {
-            syncMessage =
+            feedback =
                 'A finish needs review. It is still saved on this phone.';
             continue;
           }
@@ -131,12 +177,13 @@ class TimingController extends ChangeNotifier {
     } on DioException catch (error) {
       if (_disposed) return;
       final status = error.response?.statusCode;
-      syncMessage = status == 401 || status == 403
+      feedback = status == 401 || status == 403
           ? 'Organizer access is required to sync.'
           : 'Waiting for a connection. Finishes are saved on this phone.';
     } catch (_) {
-      syncMessage = 'Sync could not finish. Saved finishes will be retried.';
+      feedback = 'Sync could not finish. Saved finishes will be retried.';
     } finally {
+      syncMessage = feedback;
       try {
         await _reload();
       } catch (_) {
@@ -202,7 +249,7 @@ class TimingController extends ChangeNotifier {
   }
 
   Future<void> end() async {
-    if (!canRecord || _writes > 0) return;
+    if (!_canWrite || _writes > 0) return;
     ending = true;
     localMessage = null;
     _notify();
@@ -210,6 +257,10 @@ class TimingController extends ChangeNotifier {
       await sync();
       if (pending > 0) {
         localMessage = 'Sync all saved finishes before ending the race.';
+        return;
+      }
+      if (queue.isNotEmpty) {
+        localMessage = 'Record or remove queued bibs before ending the race.';
         return;
       }
       final finishedAtMs = session.startedAtMs + elapsedMs;
