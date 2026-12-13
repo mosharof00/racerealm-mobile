@@ -1,0 +1,124 @@
+import 'dart:convert';
+import 'dart:math';
+
+class TimingRunner {
+  const TimingRunner(this.id, this.bib, this.name);
+
+  factory TimingRunner.fromJson(Map<String, dynamic> json) => TimingRunner(
+    json['id'] as int,
+    json['bib_number']?.toString() ?? '',
+    json['name']?.toString() ?? '',
+  );
+
+  final int id;
+  final String bib;
+  final String name;
+
+  Map<String, Object> toJson() => {'id': id, 'bib_number': bib, 'name': name};
+}
+
+class TimingSession {
+  const TimingSession({
+    required this.runKey,
+    required this.owner,
+    required this.eventSlug,
+    required this.eventTitle,
+    required this.startedAtMs,
+    required this.runners,
+    this.endedAtMs,
+  });
+
+  factory TimingSession.fromRow(Map<String, Object?> row) {
+    final roster = jsonDecode(row['roster']! as String) as List<dynamic>;
+    return TimingSession(
+      runKey: row['run_key']! as String,
+      owner: row['owner']! as String,
+      eventSlug: row['event_slug']! as String,
+      eventTitle: row['event_title']! as String,
+      startedAtMs: row['started_at_ms']! as int,
+      endedAtMs: row['ended_at_ms'] as int?,
+      runners: roster
+          .map(
+            (runner) => TimingRunner.fromJson(runner as Map<String, dynamic>),
+          )
+          .toList(growable: false),
+    );
+  }
+
+  final String runKey;
+  final String owner;
+  final String eventSlug;
+  final String eventTitle;
+  final int startedAtMs;
+  final int? endedAtMs;
+  final List<TimingRunner> runners;
+
+  Map<String, Object?> toRow() => {
+    'run_key': runKey,
+    'owner': owner,
+    'event_slug': eventSlug,
+    'event_title': eventTitle,
+    'started_at_ms': startedAtMs,
+    'ended_at_ms': endedAtMs,
+    'roster': jsonEncode(runners.map((runner) => runner.toJson()).toList()),
+  };
+}
+
+class TimingCapture {
+  const TimingCapture({
+    required this.operationId,
+    required this.elapsedMs,
+    this.originalAttendeeId,
+    this.attendeeId,
+    this.synced = false,
+    this.assignmentSynced = false,
+  });
+
+  factory TimingCapture.fromRow(Map<String, Object?> row) => TimingCapture(
+    operationId: row['operation_id']! as String,
+    elapsedMs: row['elapsed_ms']! as int,
+    originalAttendeeId: row['original_attendee_id'] as int?,
+    attendeeId: row['attendee_id'] as int?,
+    synced: row['synced'] == 1,
+    assignmentSynced: row['assignment_synced'] == 1,
+  );
+
+  final String operationId;
+  final int elapsedMs;
+  final int? originalAttendeeId;
+  final int? attendeeId;
+  final bool synced;
+  final bool assignmentSynced;
+
+  bool get needsAssignment =>
+      originalAttendeeId == null && attendeeId != null && !assignmentSynced;
+
+  bool get pending => !synced || needsAssignment;
+}
+
+class TimingClock {
+  TimingClock(TimingSession session, {required int lastCaptureMs})
+    : _initialMs = max(
+        lastCaptureMs,
+        (session.endedAtMs ?? DateTime.now().millisecondsSinceEpoch) -
+            session.startedAtMs,
+      ) {
+    if (session.endedAtMs == null) _stopwatch.start();
+  }
+
+  final int _initialMs;
+  final Stopwatch _stopwatch = Stopwatch();
+
+  int get elapsedMs => _initialMs + _stopwatch.elapsedMilliseconds;
+
+  void stop() => _stopwatch.stop();
+}
+
+String formatRaceTime(int elapsedMs) {
+  final elapsed = Duration(milliseconds: elapsedMs);
+  final hours = elapsed.inHours.toString().padLeft(2, '0');
+  final minutes = (elapsed.inMinutes % 60).toString().padLeft(2, '0');
+  final seconds = (elapsed.inSeconds % 60).toString().padLeft(2, '0');
+  final tenths = (elapsed.inMilliseconds ~/ 100) % 10;
+  return '$hours:$minutes:$seconds.$tenths';
+}

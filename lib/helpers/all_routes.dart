@@ -43,6 +43,8 @@ import 'package:aarongonzales01/features/organizer/profile/presentation/org_emai
 import 'package:aarongonzales01/features/organizer/profile/presentation/org_notification_setting_screen.dart';
 import 'package:aarongonzales01/features/organizer/profile/presentation/org_payout_screen.dart';
 import 'package:aarongonzales01/features/organizer/profile/presentation/organiser_profile_screen.dart';
+import 'package:aarongonzales01/features/organizer/race%20timer/offline/timing_session.dart';
+import 'package:aarongonzales01/features/organizer/race%20timer/presentation/offline_race_screen.dart';
 import 'package:aarongonzales01/features/organizer/race_timer_bottom_nav_bar.dart';
 import 'package:aarongonzales01/features/user/checkout/presentation/checkout_screen.dart';
 import 'package:aarongonzales01/features/user/profile/presentation/event_detail_screen.dart';
@@ -446,6 +448,18 @@ final class RouteGenerator {
               );
 
       case Routes.allRecersRecordScreen:
+        final argument = settings.arguments;
+        if (argument is TimingSession) {
+          return Platform.isAndroid
+              ? _FadedTransitionRoute(
+                  widget: OfflineRaceScreen(session: argument),
+                  settings: settings,
+                )
+              : CupertinoPageRoute(
+                  settings: settings,
+                  builder: (context) => OfflineRaceScreen(session: argument),
+                );
+        }
         final eventSlug = settings.arguments as String?;
         return Platform.isAndroid
             ? _FadedTransitionRoute(

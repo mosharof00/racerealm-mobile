@@ -13,15 +13,18 @@ final class StartRaceRx extends RxResponseInt<Map<String, dynamic>> {
 
   final ValueNotifier<bool> isLoading = ValueNotifier(false);
 
-  Future<bool> startRaceRx(String slug, FormData formData) async {
+  Future<Map<String, dynamic>?> startRaceRx(
+    String slug,
+    FormData formData,
+  ) async {
     isLoading.value = true;
     try {
       final data = await api.startRace(slug, formData);
       handleSuccessWithReturn(data);
-      return true;
+      return data['data'] as Map<String, dynamic>?;
     } catch (error) {
       handleErrorWithReturn(error);
-      return false;
+      return null;
     } finally {
       isLoading.value = false;
     }

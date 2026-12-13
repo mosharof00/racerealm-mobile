@@ -15,6 +15,9 @@ import 'package:aarongonzales01/features/organizer/home/model/event_list_model.d
 import 'package:aarongonzales01/helpers/dateuitl.dart';
 import 'package:aarongonzales01/features/organizer/home/model/statistics_model.dart';
 
+import '../../race timer/offline/timing_journal.dart';
+import '../../race timer/offline/timing_session.dart';
+
 class OrganizerHomeScreen extends StatefulWidget {
   const OrganizerHomeScreen({super.key});
 
@@ -314,9 +317,7 @@ class _OrganizerHomeScreenState extends State<OrganizerHomeScreen> {
             Padding(
               padding: EdgeInsets.symmetric(horizontal: 20.w),
               child: CustomSaveButton(
-                onCall: () {
-                  _showRaceTimerDialog(context);
-                },
+                onCall: _openRaceTimer,
                 btnText: "Race Timer",
                 btnColor: AppColor.c2196F3,
               ),
@@ -326,6 +327,59 @@ class _OrganizerHomeScreenState extends State<OrganizerHomeScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _openRaceTimer() async {
+    final owner = currentTimingOwner();
+    if (owner == null) return;
+
+    List<TimingSession> sessions;
+    try {
+      sessions = await TimingJournal.instance.recoverableSessions(owner);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open saved races. Try again.'),
+          ),
+        );
+      }
+      return;
+    }
+    if (!mounted || currentTimingOwner() != owner) return;
+    if (sessions.isEmpty) {
+      _showRaceTimerDialog(context);
+      return;
+    }
+
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Race Timer'),
+        children: [
+          for (final session in sessions)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, session.runKey),
+              child: Text(
+                '${session.endedAtMs == null ? 'Resume' : 'Review'} ${session.eventTitle}',
+              ),
+            ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialogContext, ''),
+            child: const Text('Choose another event'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || choice == null || currentTimingOwner() != owner) return;
+    if (choice.isEmpty) {
+      _showRaceTimerDialog(context);
+    } else {
+      NavigationService.navigateTo(
+        Routes.allRecersRecordScreen,
+        arguments: sessions.firstWhere((session) => session.runKey == choice),
+      );
+    }
   }
 
   void _showRaceTimerDialog(BuildContext context) {

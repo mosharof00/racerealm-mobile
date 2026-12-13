@@ -13,6 +13,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
+import '../offline/timing_journal.dart';
+import '../offline/timing_session.dart';
+
 class AllRecersScreen extends StatefulWidget {
   final String? eventSlug;
   const AllRecersScreen({super.key, this.eventSlug});
@@ -25,6 +28,7 @@ class _AllRecersScreenState extends State<AllRecersScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = "";
   bool selectAll = false;
+  bool _opening = false;
   final Map<int, bool> _selectedParticipants = {};
 
   @override
@@ -67,36 +71,79 @@ class _AllRecersScreenState extends State<AllRecersScreen> {
   }
 
   Future<void> _startRace() async {
-    final selectedIds = _selectedParticipants.entries
-        .where((entry) => entry.value)
-        .map((entry) => entry.key)
-        .toList();
-
-    if (selectedIds.isEmpty) {
-      ToastUtil.showShortToast("Please select at least one racer");
+    if (_opening) return;
+    final slug = widget.eventSlug;
+    final owner = currentTimingOwner();
+    if (slug == null || slug.isEmpty || owner == null) {
+      ToastUtil.showShortToast('Open the event as its signed-in organizer.');
       return;
     }
 
-    if (widget.eventSlug == null || widget.eventSlug!.isEmpty) {
-      ToastUtil.showShortToast("Event slug is missing");
-      return;
-    }
+    _opening = true;
+    try {
+      final journal = TimingJournal.instance;
+      final sessions = await journal.recoverableSessions(owner);
+      final active = sessions
+          .where((item) => item.eventSlug == slug && item.endedAtMs == null)
+          .firstOrNull;
+      if (!mounted) return;
+      if (active != null) {
+        _openTiming(active);
+        return;
+      }
 
-    final formData = FormData();
-    for (final id in selectedIds) {
-      formData.fields.add(MapEntry('attendee_ids[]', id.toString()));
-    }
-
-    final success = await startRaceRxObj.startRaceRx(
-      widget.eventSlug!,
-      formData,
-    );
-    if (success) {
-      NavigationService.navigateTo(
-        Routes.allRecersRecordScreen,
-        arguments: widget.eventSlug,
+      final selected = _selectedParticipants.entries.where(
+        (entry) => entry.value,
       );
+      if (selected.isEmpty) {
+        ToastUtil.showShortToast('Please select at least one racer');
+        return;
+      }
+      final key = await journal.prepareStart(owner, slug);
+      if (!mounted || currentTimingOwner() != owner) return;
+      final formData = FormData()..fields.add(MapEntry('run_key', key));
+      for (final entry in selected) {
+        formData.fields.add(MapEntry('attendee_ids[]', entry.key.toString()));
+      }
+      final data = await startRaceRxObj.startRaceRx(slug, formData);
+      if (data == null) return;
+      final roster = data['participants'];
+      final elapsedMs = data['elapsed_ms'];
+      if (data['run_key'] != key || roster is! List || elapsedMs is! int) {
+        ToastUtil.showShortToast(
+          'The backend did not return a timing session.',
+        );
+        return;
+      }
+      final runners = roster
+          .whereType<Map<String, dynamic>>()
+          .where((runner) => runner['race_status'] == 'in_progress')
+          .map(TimingRunner.fromJson)
+          .toList(growable: false);
+      final session = TimingSession(
+        runKey: key,
+        owner: owner,
+        eventSlug: slug,
+        eventTitle: data['event_title'] as String? ?? slug,
+        startedAtMs: DateTime.now().millisecondsSinceEpoch - elapsedMs,
+        runners: runners,
+      );
+      await journal.saveSession(session);
+      if (mounted && currentTimingOwner() == owner) _openTiming(session);
+    } catch (_) {
+      ToastUtil.showShortToast(
+        'Could not save the race on this phone. Try again.',
+      );
+    } finally {
+      _opening = false;
     }
+  }
+
+  void _openTiming(TimingSession session) {
+    NavigationService.navigateToReplacement(
+      Routes.allRecersRecordScreen,
+      arguments: session,
+    );
   }
 
   @override
