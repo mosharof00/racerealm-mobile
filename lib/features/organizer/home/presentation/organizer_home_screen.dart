@@ -17,6 +17,8 @@ import 'package:aarongonzales01/features/organizer/home/model/statistics_model.d
 
 import '../../race timer/offline/timing_journal.dart';
 import '../../race timer/offline/timing_session.dart';
+import '../../race timer/offline/timing_plan.dart';
+import '../../race timer/presentation/prepared_timing_screen.dart';
 
 class OrganizerHomeScreen extends StatefulWidget {
   const OrganizerHomeScreen({super.key});
@@ -334,8 +336,15 @@ class _OrganizerHomeScreenState extends State<OrganizerHomeScreen> {
     if (owner == null) return;
 
     List<TimingSession> sessions;
+    List<TimingPlan> plans;
     try {
-      sessions = await TimingJournal.instance.recoverableSessions(owner);
+      final journal = TimingJournal.instance;
+      sessions = await journal.recoverableSessions(owner);
+      plans = (await journal.timingPlans(owner))
+          .where(
+            (plan) => !sessions.any((session) => session.runKey == plan.runKey),
+          )
+          .toList();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -347,7 +356,7 @@ class _OrganizerHomeScreenState extends State<OrganizerHomeScreen> {
       return;
     }
     if (!mounted || currentTimingOwner() != owner) return;
-    if (sessions.isEmpty) {
+    if (sessions.isEmpty && plans.isEmpty) {
       _showRaceTimerDialog(context);
       return;
     }
@@ -364,6 +373,12 @@ class _OrganizerHomeScreenState extends State<OrganizerHomeScreen> {
                 '${session.endedAtMs == null ? 'Resume' : 'Review'} ${session.eventTitle}',
               ),
             ),
+          for (final plan in plans)
+            SimpleDialogOption(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, 'plan:${plan.runKey}'),
+              child: Text('Prepared: ${plan.eventTitle}'),
+            ),
           SimpleDialogOption(
             onPressed: () => Navigator.pop(dialogContext, ''),
             child: const Text('Choose another event'),
@@ -374,6 +389,13 @@ class _OrganizerHomeScreenState extends State<OrganizerHomeScreen> {
     if (!mounted || choice == null || currentTimingOwner() != owner) return;
     if (choice.isEmpty) {
       _showRaceTimerDialog(context);
+    } else if (choice.startsWith('plan:')) {
+      final plan = plans.firstWhere((plan) => 'plan:${plan.runKey}' == choice);
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PreparedTimingScreen(plan: plan),
+        ),
+      );
     } else {
       NavigationService.navigateTo(
         Routes.allRecersRecordScreen,

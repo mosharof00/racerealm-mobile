@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '/helpers/all_routes.dart';
 import 'helpers/di.dart';
@@ -19,6 +20,22 @@ import 'networks/endpoints.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  GoogleFonts.config.allowRuntimeFetching = false;
+  LicenseRegistry.addLicense(() async* {
+    for (final family in [
+      'Inter',
+      'Montserrat',
+      'Poppins',
+      'Righteous',
+      'Roboto',
+      'Urbanist',
+    ]) {
+      final license = family == 'Roboto' ? 'LICENSE' : 'OFL';
+      yield LicenseEntryWithLineBreaks([
+        family,
+      ], await rootBundle.loadString('assets/fonts/$family-$license.txt'));
+    }
+  });
   final apiUri = Uri.tryParse(url);
   if (apiUri == null ||
       apiUri.host.isEmpty ||

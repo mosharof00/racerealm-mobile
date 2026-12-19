@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:aarongonzales01/features/organizer/profile/widgets/profile_app_bar.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../offline/timing_controller.dart';
 import '../offline/timing_session.dart';
+import '../offline/timing_plan.dart';
 import '../widgets/racer_grid_card.dart';
 import '../widgets/timing_keypad.dart';
 
@@ -70,14 +72,46 @@ class _OfflineRaceScreenState extends State<OfflineRaceScreen>
     }
   }
 
+  void _showStartCode() {
+    final session = widget.session;
+    final code = timingCode(session.runKey, session.officialStartMs!);
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Race start code'),
+        content: SelectableText(code, style: const TextStyle(fontSize: 24)),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: code));
+              if (dialogContext.mounted) Navigator.pop(dialogContext);
+            },
+            child: const Text('Copy code'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _end() async {
+    final follower = widget.session.isFollower;
+    final label = follower ? 'Finish this phone' : 'End race';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('End this race?'),
-        content: const Text(
-          'The race will end online after saved finishes sync.',
+        title: Text(
+          follower ? 'Finish timing on this phone?' : 'End this race?',
         ),
+        content: Text(
+          follower
+              ? 'This phone will stop recording and notify the lead after it syncs.'
+              : 'The race ends online after every timing phone has synced.',
+        ),
+
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -85,12 +119,18 @@ class _OfflineRaceScreenState extends State<OfflineRaceScreen>
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('End race'),
+            child: Text(label),
           ),
         ],
       ),
     );
-    if (mounted && confirmed == true) await _timing.end();
+    if (mounted && confirmed == true) {
+      if (follower) {
+        await _timing.finishStation();
+      } else {
+        await _timing.end();
+      }
+    }
   }
 
   String _label(TimingRunner runner) =>
@@ -111,7 +151,7 @@ class _OfflineRaceScreenState extends State<OfflineRaceScreen>
           Row(
             children: [
               Expanded(child: Text('Pending sync: ${_timing.pending}')),
-              if (_timing.pending > 0)
+              if (_timing.needsSync)
                 TextButton(
                   onPressed: _timing.ending ? null : _timing.sync,
                   child: const Text('Sync now'),
@@ -120,7 +160,36 @@ class _OfflineRaceScreenState extends State<OfflineRaceScreen>
           ),
           if (_timing.syncMessage case final message?) Text(message),
           if (_timing.localMessage case final message?) Text(message),
-          if (_timing.ended) const Text('Race ended'),
+          if (_timing.duplicates > 0)
+            Text(
+              '${_timing.duplicates} duplicate finishes saved for review. First synced times are official.',
+            ),
+          if (_timing.ended)
+            Text(
+              widget.session.isFollower
+                  ? 'Timing phone finished and synced'
+                  : 'Race ended',
+            ),
+          if (!_timing.ended && _timing.readyRequestedAtMs != null)
+            const Text('Timing stopped on this phone. Waiting to sync.'),
+          if (!_timing.ended &&
+              !widget.session.isFollower &&
+              widget.session.prepared &&
+              widget.session.deviceCount! > 1)
+            Row(
+              children: [
+                if (_timing.otherPhonesReady case final ready?)
+                  Expanded(
+                    child: Text(
+                      '$ready of ${widget.session.deviceCount! - 1} other phones synced',
+                    ),
+                  ),
+                TextButton(
+                  onPressed: _showStartCode,
+                  child: const Text('Start code'),
+                ),
+              ],
+            ),
           if (!_timing.ended) ...[
             Row(
               children: [
@@ -133,7 +202,11 @@ class _OfflineRaceScreenState extends State<OfflineRaceScreen>
                 const SizedBox(width: 12),
                 OutlinedButton(
                   onPressed: _timing.canRecord ? _end : null,
-                  child: const Text('End race'),
+                  child: Text(
+                    widget.session.isFollower
+                        ? 'Finish this phone'
+                        : 'End race',
+                  ),
                 ),
               ],
             ),
@@ -200,6 +273,25 @@ class _OfflineRaceScreenState extends State<OfflineRaceScreen>
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         sliver: SliverList.list(
                           children: [
+                            for (final capture in _timing.captures.where(
+                              (item) => _timing.assignmentConflicts.contains(
+                                item.operationId,
+                              ),
+                            ))
+                              ListTile(
+                                title: Text(
+                                  'No Bib · ${formatRaceTime(capture.elapsedMs)}',
+                                ),
+                                subtitle: const Text(
+                                  'Choose another runner for this finish.',
+                                ),
+                                trailing: TextButton(
+                                  onPressed: () => _timing.clearAssignment(
+                                    capture.operationId,
+                                  ),
+                                  child: const Text('Clear assignment'),
+                                ),
+                              ),
                             for (final capture in unassigned)
                               ListTile(
                                 contentPadding: EdgeInsets.zero,
@@ -257,7 +349,10 @@ class _OfflineRaceScreenState extends State<OfflineRaceScreen>
                                 bib: runner.bib.isEmpty ? '—' : runner.bib,
                                 name: finish == null
                                     ? runner.name
-                                    : formatRaceTime(finish.elapsedMs),
+                                    : formatRaceTime(
+                                        finish.officialElapsedMs ??
+                                            finish.elapsedMs,
+                                      ),
                                 status: finish == null
                                     ? RacerStatus.notRecorded
                                     : RacerStatus.finished,

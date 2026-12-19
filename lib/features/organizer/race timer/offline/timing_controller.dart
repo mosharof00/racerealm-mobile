@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'timing_journal.dart';
+import 'timing_plan_api.dart';
 import 'timing_session.dart';
 
 class TimingController extends ChangeNotifier {
@@ -27,6 +28,10 @@ class TimingController extends ChangeNotifier {
   bool _disposed = false;
   bool ending = false;
   bool ended = false;
+  bool startConfirmed = false;
+  int? readyRequestedAtMs;
+  int? otherPhonesReady;
+  final assignmentConflicts = <String>{};
   Future<void>? _sync;
   Timer? _retry;
   Timer? _refresh;
@@ -34,7 +39,19 @@ class TimingController extends ChangeNotifier {
 
   int get pending => captures.where((item) => item.pending).length;
   int get elapsedMs => clock?.elapsedMs ?? 0;
-  bool get canRecord => clock != null && !ending && !ended;
+  bool get canRecord =>
+      clock != null && !ending && !ended && readyRequestedAtMs == null;
+  bool get needsSync =>
+      pending > 0 ||
+      (session.prepared && !startConfirmed) ||
+      (readyRequestedAtMs != null && !ended);
+  int get duplicates =>
+      captures.where((item) => item.officialElapsedMs != null).length;
+  Map<String, dynamic> get _run => {
+    'run_key': session.runKey,
+    if (session.deviceId != null) 'device_id': session.deviceId,
+  };
+  String get _race => '/v1/events/${session.eventSlug}/race';
   bool get _canWrite => canRecord && currentTimingOwner() == session.owner;
 
   String get _endpoint =>
@@ -51,6 +68,7 @@ class TimingController extends ChangeNotifier {
       await _reload();
       if (_disposed) return;
       ended = session.endedAtMs != null;
+      readyRequestedAtMs = session.readyRequestedAtMs;
       clock = TimingClock(
         session,
         lastCaptureMs: captures.fold(0, (max, item) {
@@ -62,7 +80,11 @@ class TimingController extends ChangeNotifier {
         if (canRecord) _notify();
       });
       _retry ??= Timer.periodic(const Duration(seconds: 5), (_) {
-        if (pending > 0 && !ending) unawaited(sync());
+        if ((needsSync ||
+                (session.prepared && !session.isFollower && !ended)) &&
+            !ending) {
+          unawaited(sync());
+        }
       });
       _notify();
       unawaited(sync());
@@ -121,8 +143,47 @@ class TimingController extends ChangeNotifier {
   }
 
   Future<void> assign(String operationId, int runnerId) async {
-    if (ending || currentTimingOwner() != session.owner) return;
+    if (ending ||
+        (readyRequestedAtMs != null && !ended) ||
+        currentTimingOwner() != session.owner) {
+      return;
+    }
     await _save(() => _journal.assign(session, operationId, runnerId));
+  }
+
+  Future<void> clearAssignment(String operationId) async {
+    if (_sync != null ||
+        currentTimingOwner() != session.owner ||
+        !assignmentConflicts.remove(operationId)) {
+      return;
+    }
+    await _save(
+      () => _journal.clearPendingAssignment(session.runKey, operationId),
+    );
+  }
+
+  Future<void> finishStation() async {
+    if (!session.isFollower || !_canWrite || _writes > 0) return;
+    if (queue.isNotEmpty) {
+      localMessage = 'Record or remove queued bibs before finishing timing.';
+      _notify();
+      return;
+    }
+
+    ending = true;
+    final atMs = session.startedAtMs + elapsedMs;
+    try {
+      await _journal.requestReady(session.runKey, atMs);
+      readyRequestedAtMs = atMs;
+      clock?.stop();
+      localMessage = null;
+    } catch (_) {
+      localMessage = 'Could not save that this phone finished timing.';
+    } finally {
+      ending = false;
+      _notify();
+    }
+    await sync();
   }
 
   Future<bool> _save(Future<void> Function() operation) async {
@@ -160,25 +221,43 @@ class TimingController extends ChangeNotifier {
     String? feedback;
     try {
       await _reload();
+      if (session.prepared) await _confirmStart();
       for (final item in captures.where((item) => item.pending)) {
         try {
           if (!item.synced) await _sendCapture(item);
-          if (item.needsAssignment) await _sendAssignment(item);
+          if (item.needsAssignment) {
+            await _sendAssignment(item);
+            assignmentConflicts.remove(item.operationId);
+          }
         } on DioException catch (error) {
           final status = error.response?.statusCode;
           if (status == 409 || status == 422 || status == 404) {
-            feedback =
-                'A finish needs review. It is still saved on this phone.';
+            if (item.needsAssignment && status == 409) {
+              assignmentConflicts.add(item.operationId);
+            }
+            feedback = timingRequestMessage(
+              error,
+              'A finish needs review. It is still saved on this phone.',
+            );
             continue;
           }
           rethrow;
         }
+      }
+      if (readyRequestedAtMs != null && !ended && _writes == 0) {
+        await _reload();
+        if (pending == 0) await _finishStationOnServer();
       }
     } on DioException catch (error) {
       if (_disposed) return;
       final status = error.response?.statusCode;
       feedback = status == 401 || status == 403
           ? 'Organizer access is required to sync.'
+          : status == 409 || status == 422
+          ? timingRequestMessage(
+              error,
+              'Review the timing plan before syncing.',
+            )
           : 'Waiting for a connection. Finishes are saved on this phone.';
     } catch (_) {
       feedback = 'Sync could not finish. Saved finishes will be retried.';
@@ -192,11 +271,45 @@ class TimingController extends ChangeNotifier {
     }
   }
 
+  Future<void> _confirmStart() async {
+    if (startConfirmed &&
+        (session.isFollower || session.deviceCount == 1 || ended)) {
+      return;
+    }
+    final response = await _dio.post<Map<String, dynamic>>(
+      '$_race/timing-start',
+      data: {..._run, 'started_at_ms': session.officialStartMs},
+      options: _timeouts,
+      cancelToken: _requests,
+    );
+    final result = _data(response);
+    if (result['run_key'] != session.runKey ||
+        result['started_at_ms'] != session.officialStartMs) {
+      throw StateError('The server did not confirm this race start.');
+    }
+    startConfirmed = true;
+    otherPhonesReady = result['ready_devices'] as int;
+  }
+
+  Future<void> _finishStationOnServer() async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '$_race/timing-ready',
+      data: _run,
+      options: _timeouts,
+      cancelToken: _requests,
+    );
+    if (_data(response)['run_key'] != session.runKey) {
+      throw StateError('The server did not confirm this timing phone.');
+    }
+    await _journal.closeSession(session, readyRequestedAtMs!);
+    ended = true;
+  }
+
   Future<void> _sendCapture(TimingCapture item) async {
     final response = await _dio.post<Map<String, dynamic>>(
       _endpoint,
       data: {
-        'run_key': session.runKey,
+        ..._run,
         'captures': [
           {
             'operation_id': item.operationId,
@@ -215,13 +328,16 @@ class TimingController extends ChangeNotifier {
     if (attendee != item.originalAttendeeId && attendee != item.attendeeId) {
       throw StateError('The server associated the finish with another runner.');
     }
-    await _journal.markSynced(item.operationId);
+    await _journal.markSynced(
+      item.operationId,
+      officialElapsedMs: receipt['official_elapsed_ms'] as int?,
+    );
   }
 
   Future<void> _sendAssignment(TimingCapture item) async {
     final response = await _dio.patch<Map<String, dynamic>>(
       '$_endpoint/${item.operationId}',
-      data: {'run_key': session.runKey, 'attendee_id': item.attendeeId},
+      data: {..._run, 'attendee_id': item.attendeeId},
       options: _timeouts,
       cancelToken: _requests,
     );
@@ -249,7 +365,7 @@ class TimingController extends ChangeNotifier {
   }
 
   Future<void> end() async {
-    if (!_canWrite || _writes > 0) return;
+    if (session.isFollower || !_canWrite || _writes > 0) return;
     ending = true;
     localMessage = null;
     _notify();
@@ -263,20 +379,27 @@ class TimingController extends ChangeNotifier {
         localMessage = 'Record or remove queued bibs before ending the race.';
         return;
       }
+      if (session.prepared && !startConfirmed) {
+        localMessage =
+            syncMessage ?? 'Sync the race start before ending the race.';
+        return;
+      }
       final finishedAtMs = session.startedAtMs + elapsedMs;
       final response = await _dio.post<Map<String, dynamic>>(
         Endpoints.stopRace(session.eventSlug),
-        data: {'run_key': session.runKey},
+        data: _run,
         options: _timeouts,
         cancelToken: _requests,
       );
       _data(response);
-      await _journal.closeSession(session.runKey, finishedAtMs);
+      await _journal.closeSession(session, finishedAtMs);
       clock?.stop();
       ended = true;
-    } catch (_) {
-      localMessage =
-          'Could not confirm the race ended. Reconnect and try again.';
+    } catch (error) {
+      localMessage = timingRequestMessage(
+        error,
+        'Could not confirm the race ended. Reconnect and try again.',
+      );
     } finally {
       ending = false;
       _notify();

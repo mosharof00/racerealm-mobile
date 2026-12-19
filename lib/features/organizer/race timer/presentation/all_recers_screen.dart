@@ -15,6 +15,8 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../offline/timing_journal.dart';
 import '../offline/timing_session.dart';
+import '../offline/timing_plan_api.dart';
+import 'prepared_timing_screen.dart';
 
 class AllRecersScreen extends StatefulWidget {
   final String? eventSlug;
@@ -136,6 +138,83 @@ class _AllRecersScreenState extends State<AllRecersScreen> {
       );
     } finally {
       _opening = false;
+    }
+  }
+
+  Future<void> _prepareTiming() async {
+    final slug = widget.eventSlug;
+    final owner = currentTimingOwner();
+    if (_opening || slug == null || owner == null) return;
+    final ids = _selectedParticipants.entries
+        .where((entry) => entry.value)
+        .map((entry) => entry.key)
+        .toList();
+    var phones = 1;
+    final choice = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (_, update) => AlertDialog(
+          title: const Text('Prepare offline timing'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Sign in as the same organizer on each phone. Download the plan on each phone while online.',
+              ),
+              DropdownButtonFormField<int>(
+                initialValue: phones,
+                decoration: const InputDecoration(
+                  labelText: 'Timing phones, including the lead',
+                ),
+                items: [
+                  for (var count = 1; count <= 8; count++)
+                    DropdownMenuItem(value: count, child: Text('$count')),
+                ],
+                onChanged: (value) => update(() => phones = value!),
+              ),
+              if (ids.isEmpty)
+                const Text(
+                  'Select racers on the lead phone before creating the plan.',
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, 0),
+              child: const Text('Download existing plan'),
+            ),
+            FilledButton(
+              onPressed: ids.isEmpty
+                  ? null
+                  : () => Navigator.pop(dialogContext, phones),
+              child: const Text('Create timing plan'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null || currentTimingOwner() != owner) return;
+    setState(() => _opening = true);
+    try {
+      final plan = await downloadTimingPlan(
+        owner,
+        slug,
+        deviceCount: choice == 0 ? null : choice,
+        attendeeIds: ids,
+      );
+      if (mounted) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => PreparedTimingScreen(plan: plan),
+          ),
+        );
+      }
+    } catch (error) {
+      ToastUtil.showShortToast(
+        timingRequestMessage(error, 'Connect to download the timing plan.'),
+      );
+    } finally {
+      if (mounted) setState(() => _opening = false);
     }
   }
 
@@ -401,16 +480,25 @@ class _AllRecersScreenState extends State<AllRecersScreen> {
                       horizontal: 20.w,
                       vertical: 16.h,
                     ),
-                    child: ValueListenableBuilder<bool>(
-                      valueListenable: startRaceRxObj.isLoading,
-                      builder: (context, isLoading, child) {
-                        return CustomSaveButton(
-                          isLoading: isLoading,
-                          onCall: _startRace,
-                          btnText: "Start race",
-                          btnColor: AppColor.c2196F3,
-                        );
-                      },
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton(
+                          onPressed: _opening ? null : _prepareTiming,
+                          child: const Text('Prepare offline timing'),
+                        ),
+                        ValueListenableBuilder<bool>(
+                          valueListenable: startRaceRxObj.isLoading,
+                          builder: (context, isLoading, child) {
+                            return CustomSaveButton(
+                              isLoading: isLoading,
+                              onCall: _startRace,
+                              btnText: "Start race",
+                              btnColor: AppColor.c2196F3,
+                            );
+                          },
+                        ),
+                      ],
                     ),
                   ),
                 ),

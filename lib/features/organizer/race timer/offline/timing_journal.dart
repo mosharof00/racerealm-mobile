@@ -6,6 +6,7 @@ import 'package:aarongonzales01/networks/endpoints.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
+import 'timing_plan.dart';
 import 'timing_session.dart';
 
 /// Partitions the local journal by the current authenticated account and API.
@@ -41,13 +42,14 @@ class TimingJournal {
     final location = await getDatabasesPath();
     return openDatabase(
       '$location/race_realm_timing.db',
-      version: 2,
+      version: 3,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
         await db.execute('PRAGMA synchronous = FULL');
       },
       onUpgrade: (db, oldVersion, _) async {
         if (oldVersion < 2) await _createQueue(db);
+        if (oldVersion < 3) await _addTimingPlans(db);
       },
       onCreate: (db, _) async {
         await db.execute('''
@@ -82,6 +84,7 @@ class TimingJournal {
           )
         ''');
         await _createQueue(db);
+        await _addTimingPlans(db);
       },
     );
   }
@@ -93,6 +96,106 @@ class TimingJournal {
       UNIQUE(run_key, attendee_id)
     )
   ''');
+
+  Future<void> _addTimingPlans(Database db) async {
+    final batch = db.batch();
+    batch.execute(
+      'ALTER TABLE timing_sessions ADD COLUMN official_start_ms INTEGER',
+    );
+    batch.execute('ALTER TABLE timing_sessions ADD COLUMN lead_device_id TEXT');
+    batch.execute('ALTER TABLE timing_sessions ADD COLUMN device_id TEXT');
+    batch.execute(
+      'ALTER TABLE timing_sessions ADD COLUMN device_count INTEGER',
+    );
+    batch.execute(
+      'ALTER TABLE timing_sessions ADD COLUMN ready_requested_at_ms INTEGER',
+    );
+    batch.execute(
+      'ALTER TABLE timing_captures ADD COLUMN official_elapsed_ms INTEGER',
+    );
+    batch.execute('CREATE TABLE timing_device (id TEXT PRIMARY KEY)');
+    batch.execute('''
+      CREATE TABLE timing_plans (
+        owner TEXT NOT NULL,
+        event_slug TEXT NOT NULL,
+        run_key TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        device_id TEXT NOT NULL,
+        clock_offset_ms INTEGER NOT NULL,
+        calibrated_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (owner, event_slug)
+      )
+    ''');
+    await batch.commit(noResult: true);
+  }
+
+  Future<String> deviceId() async {
+    final db = await _db;
+    return db.transaction((transaction) async {
+      final existing = await transaction.query('timing_device');
+      if (existing.isNotEmpty) return existing.single['id'] as String;
+      final id = const Uuid().v4();
+      await transaction.insert('timing_device', {'id': id});
+      return id;
+    });
+  }
+
+  Future<void> savePlan(TimingPlan plan) async {
+    final db = await _db;
+    await db.insert(
+      'timing_plans',
+      plan.toRow(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<List<TimingPlan>> timingPlans(String owner) async {
+    final db = await _db;
+    final rows = await db.query(
+      'timing_plans',
+      where: 'owner = ?',
+      whereArgs: [owner],
+    );
+    return rows.map(TimingPlan.fromRow).toList(growable: false);
+  }
+
+  Future<TimingSession> openPrepared(TimingSession session) async {
+    final db = await _db;
+    return db.transaction((transaction) async {
+      final matches = await transaction.query(
+        'timing_sessions',
+        where:
+            'owner = ? AND event_slug = ? AND (run_key = ? OR ended_at_ms IS NULL)',
+        whereArgs: [session.owner, session.eventSlug, session.runKey],
+      );
+      if (matches.isNotEmpty) {
+        final saved = TimingSession.fromRow(matches.first);
+        if (saved.runKey != session.runKey || saved.endedAtMs != null) {
+          throw const FormatException(
+            'There is already a saved run for this race.',
+          );
+        }
+        if (saved.officialStartMs != session.officialStartMs) {
+          throw const FormatException(
+            'This phone already saved a different start time.',
+          );
+        }
+        return saved;
+      }
+      await transaction.insert('timing_sessions', session.toRow());
+      return session;
+    });
+  }
+
+  Future<void> requestReady(String runKey, int atMs) async {
+    final db = await _db;
+    await db.update(
+      'timing_sessions',
+      {'ready_requested_at_ms': atMs},
+      where: 'run_key = ? AND ready_requested_at_ms IS NULL',
+      whereArgs: [runKey],
+    );
+  }
 
   Future<Database> get _db async {
     try {
@@ -256,7 +359,8 @@ class TimingJournal {
     final open = await db.query(
       'timing_sessions',
       columns: ['run_key'],
-      where: 'owner = ? AND run_key = ? AND ended_at_ms IS NULL',
+      where:
+          'owner = ? AND run_key = ? AND ended_at_ms IS NULL AND ready_requested_at_ms IS NULL',
       whereArgs: [session.owner, session.runKey],
     );
     if (open.isEmpty) throw StateError('This race is closed.');
@@ -296,23 +400,48 @@ class TimingJournal {
     });
   }
 
-  Future<void> markSynced(String operationId, {bool assignment = false}) async {
+  Future<void> markSynced(
+    String operationId, {
+    bool assignment = false,
+    int? officialElapsedMs,
+  }) async {
     final db = await _db;
     await db.update(
       'timing_captures',
-      {assignment ? 'assignment_synced' : 'synced': 1},
+      {
+        assignment ? 'assignment_synced' : 'synced': 1,
+        'official_elapsed_ms': ?officialElapsedMs,
+      },
       where: 'operation_id = ?',
       whereArgs: [operationId],
     );
   }
 
-  Future<void> closeSession(String runKey, int endedAtMs) async {
+  Future<void> clearPendingAssignment(String runKey, String operationId) async {
     final db = await _db;
     await db.update(
-      'timing_sessions',
-      {'ended_at_ms': endedAtMs},
-      where: 'run_key = ?',
-      whereArgs: [runKey],
+      'timing_captures',
+      {'attendee_id': null},
+      where:
+          'run_key = ? AND operation_id = ? AND original_attendee_id IS NULL AND assignment_synced = 0',
+      whereArgs: [runKey, operationId],
     );
+  }
+
+  Future<void> closeSession(TimingSession session, int endedAtMs) async {
+    final db = await _db;
+    await db.transaction((transaction) async {
+      await transaction.update(
+        'timing_sessions',
+        {'ended_at_ms': endedAtMs},
+        where: 'run_key = ?',
+        whereArgs: [session.runKey],
+      );
+      await transaction.delete(
+        'timing_plans',
+        where: 'owner = ? AND event_slug = ? AND run_key = ?',
+        whereArgs: [session.owner, session.eventSlug, session.runKey],
+      );
+    });
   }
 }

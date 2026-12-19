@@ -26,6 +26,11 @@ class TimingSession {
     required this.startedAtMs,
     required this.runners,
     this.endedAtMs,
+    this.officialStartMs,
+    this.leadDeviceId,
+    this.deviceId,
+    this.deviceCount,
+    this.readyRequestedAtMs,
   });
 
   factory TimingSession.fromRow(Map<String, Object?> row) {
@@ -37,6 +42,11 @@ class TimingSession {
       eventTitle: row['event_title']! as String,
       startedAtMs: row['started_at_ms']! as int,
       endedAtMs: row['ended_at_ms'] as int?,
+      officialStartMs: row['official_start_ms'] as int?,
+      leadDeviceId: row['lead_device_id'] as String?,
+      deviceId: row['device_id'] as String?,
+      deviceCount: row['device_count'] as int?,
+      readyRequestedAtMs: row['ready_requested_at_ms'] as int?,
       runners: roster
           .map(
             (runner) => TimingRunner.fromJson(runner as Map<String, dynamic>),
@@ -51,6 +61,13 @@ class TimingSession {
   final String eventTitle;
   final int startedAtMs;
   final int? endedAtMs;
+  final int? officialStartMs;
+  final String? leadDeviceId;
+  final String? deviceId;
+  final int? deviceCount;
+  final int? readyRequestedAtMs;
+  bool get prepared => officialStartMs != null;
+  bool get isFollower => prepared && leadDeviceId != deviceId;
   final List<TimingRunner> runners;
 
   Map<String, Object?> toRow() => {
@@ -60,6 +77,11 @@ class TimingSession {
     'event_title': eventTitle,
     'started_at_ms': startedAtMs,
     'ended_at_ms': endedAtMs,
+    'official_start_ms': officialStartMs,
+    'lead_device_id': leadDeviceId,
+    'device_id': deviceId,
+    'device_count': deviceCount,
+    'ready_requested_at_ms': readyRequestedAtMs,
     'roster': jsonEncode(runners.map((runner) => runner.toJson()).toList()),
   };
 }
@@ -72,6 +94,7 @@ class TimingCapture {
     this.attendeeId,
     this.synced = false,
     this.assignmentSynced = false,
+    this.officialElapsedMs,
   });
 
   factory TimingCapture.fromRow(Map<String, Object?> row) => TimingCapture(
@@ -81,6 +104,7 @@ class TimingCapture {
     attendeeId: row['attendee_id'] as int?,
     synced: row['synced'] == 1,
     assignmentSynced: row['assignment_synced'] == 1,
+    officialElapsedMs: row['official_elapsed_ms'] as int?,
   );
 
   final String operationId;
@@ -89,6 +113,7 @@ class TimingCapture {
   final int? attendeeId;
   final bool synced;
   final bool assignmentSynced;
+  final int? officialElapsedMs;
 
   bool get needsAssignment =>
       originalAttendeeId == null && attendeeId != null && !assignmentSynced;
@@ -100,10 +125,14 @@ class TimingClock {
   TimingClock(TimingSession session, {required int lastCaptureMs})
     : _initialMs = max(
         lastCaptureMs,
-        (session.endedAtMs ?? DateTime.now().millisecondsSinceEpoch) -
+        (session.endedAtMs ??
+                session.readyRequestedAtMs ??
+                DateTime.now().millisecondsSinceEpoch) -
             session.startedAtMs,
       ) {
-    if (session.endedAtMs == null) _stopwatch.start();
+    if (session.endedAtMs == null && session.readyRequestedAtMs == null) {
+      _stopwatch.start();
+    }
   }
 
   final int _initialMs;

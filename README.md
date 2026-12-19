@@ -20,9 +20,17 @@ The email login and race workflows can use the local API without Firebase or Str
 
 ## Organizer race timing
 
-Start the event online to save the race and roster to the phone. During the race, tap a bib to record its finish or use **No Bib** to save a time for later assignment. After leaving the race, reopen it from **Race Timer** on the Organizer home screen. The board shows the number of finishes awaiting sync and retries while open. Reconnect and sync the queue before ending the race. Use one timing phone per event for the current workflow.
+Choose **Start race** for a standard online start or prepare the event for offline timing. During the race, tap a bib to record its finish or use **No Bib** to save a time for later assignment. After leaving the race, reopen it from **Race Timer** on the Organizer home screen. The board shows the number of finishes awaiting sync and retries while open. Reconnect and sync the queue before ending the race.
 
 In **Keypad**, enter a bib and tap **Enter** to queue it. **Record next finish** uses the first queued bib, and **Record same time** saves one elapsed time for all queued bibs. To record a typed bib immediately, tap **Record bib finish**. The phone saves the queue with the race, including while offline.
+
+## Prepare an offline race
+
+1. While connected, sign in on each timing phone with the same Organizer account. Open **Race Timer**, choose the event, and open the roster.
+2. On the lead phone, select the runners and choose **Prepare offline timing**. Set the number of phones, including the lead, and create the timing plan. On each additional phone, choose **Download existing plan**. Use automatic date and time.
+3. On the lead, choose **Refresh plan online** and verify that all phones have joined. Use the same refresh to check the phone’s clock if the saved plan is older than two days. Prepare the plan after the start list is settled.
+4. At the start, open the prepared race and tap **Start prepared race** on the lead. Share its start code with the other timing phones. Enter it on each phone under **Join prepared race**. Each device saves finishes locally while disconnected.
+5. On secondary phones, use **Finish this phone** and let the app sync. The lead can end the race online after every other phone has finished syncing. The first synced time stays official if two phones capture the same bib. The other capture is retained for review.
 
 ## Race timer regression
 

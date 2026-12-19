@@ -72,7 +72,14 @@ class OrganiserHomeHeaderWidget extends StatelessWidget
             ? user!.location!
             : 'Dhaka Runners Club';
         final subtitleText = "$userRole, $userLocation";
-        final avatarUrl = user?.avatar;
+        final avatar = Uri.tryParse(user?.avatar ?? '');
+        final hasPhoto =
+            avatar != null &&
+            (avatar.scheme == 'http' || avatar.scheme == 'https') &&
+            avatar.host.isNotEmpty &&
+            avatar.host != 'ui-avatars.com';
+        Widget fallback() =>
+            Image.asset(image ?? AppImages.organizer_img, fit: BoxFit.cover);
 
         return AppBar(
           backgroundColor: Colors.transparent,
@@ -91,17 +98,19 @@ class OrganiserHomeHeaderWidget extends StatelessWidget
                       Container(
                         height: 50.h,
                         width: 50.w,
+                        padding: const EdgeInsets.all(2),
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           border: Border.all(color: AppColor.cFFFFFF, width: 2),
-                          image: DecorationImage(
-                            image:
-                                (avatarUrl != null &&
-                                    avatarUrl.startsWith('http'))
-                                ? NetworkImage(avatarUrl) as ImageProvider
-                                : AssetImage(image ?? AppImages.organizer_img),
-                            fit: BoxFit.cover,
-                          ),
+                        ),
+                        child: ClipOval(
+                          child: hasPhoto
+                              ? Image.network(
+                                  avatar.toString(),
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => fallback(),
+                                )
+                              : fallback(),
                         ),
                       ),
                     SizedBox(width: 12.w),
