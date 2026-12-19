@@ -506,12 +506,14 @@ class _OrganizerHomeScreenState extends State<OrganizerHomeScreen> {
                     SizedBox(height: 32.h),
                     CustomSaveButton(
                       onCall: () {
-                        if (selectedEvent?.slug != null) {
-                          NavigationService.navigateTo(
-                            Routes.allRecersScreen,
-                            arguments: selectedEvent!.slug,
-                          );
-                        }
+                        final slug = selectedEvent?.slug;
+                        if (slug == null) return;
+
+                        Navigator.of(context).pop();
+                        NavigationService.navigateTo(
+                          Routes.allRecersScreen,
+                          arguments: slug,
+                        );
                       },
                       btnText: "Next",
                       btnColor: AppColor.c2196F3,

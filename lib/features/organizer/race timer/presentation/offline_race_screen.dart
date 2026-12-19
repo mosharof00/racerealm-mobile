@@ -170,8 +170,12 @@ class _OfflineRaceScreenState extends State<OfflineRaceScreen>
                   ? 'Timing phone finished and synced'
                   : 'Race ended',
             ),
-          if (!_timing.ended && _timing.readyRequestedAtMs != null)
-            const Text('Timing stopped on this phone. Waiting to sync.'),
+          if (!_timing.ended && _timing.stopRequestedAtMs != null)
+            Text(
+              widget.session.isFollower
+                  ? 'Timing stopped on this phone. Waiting to sync.'
+                  : 'Timing stopped. Waiting for the server to confirm the race ended.',
+            ),
           if (!_timing.ended &&
               !widget.session.isFollower &&
               widget.session.prepared &&
@@ -286,9 +290,11 @@ class _OfflineRaceScreenState extends State<OfflineRaceScreen>
                                   'Choose another runner for this finish.',
                                 ),
                                 trailing: TextButton(
-                                  onPressed: () => _timing.clearAssignment(
-                                    capture.operationId,
-                                  ),
+                                  onPressed: _timing.canAssign
+                                      ? () => _timing.clearAssignment(
+                                          capture.operationId,
+                                        )
+                                      : null,
                                   child: const Text('Clear assignment'),
                                 ),
                               ),
@@ -299,12 +305,12 @@ class _OfflineRaceScreenState extends State<OfflineRaceScreen>
                                   'No Bib · ${formatRaceTime(capture.elapsedMs)}',
                                 ),
                                 trailing: TextButton(
-                                  onPressed: _timing.ending
-                                      ? null
-                                      : () => _assign(
+                                  onPressed: _timing.canAssign
+                                      ? () => _assign(
                                           capture,
                                           assigned.keys.toSet(),
-                                        ),
+                                        )
+                                      : null,
                                   child: const Text('Assign'),
                                 ),
                               ),

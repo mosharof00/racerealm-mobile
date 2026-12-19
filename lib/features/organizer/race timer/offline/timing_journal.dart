@@ -187,14 +187,17 @@ class TimingJournal {
     });
   }
 
-  Future<void> requestReady(String runKey, int atMs) async {
+  Future<void> requestStop(TimingSession session, int atMs) async {
     final db = await _db;
-    await db.update(
+    // Both lead and secondary phones use the existing local stop marker.
+    final changed = await db.update(
       'timing_sessions',
       {'ready_requested_at_ms': atMs},
-      where: 'run_key = ? AND ready_requested_at_ms IS NULL',
-      whereArgs: [runKey],
+      where:
+          'owner = ? AND run_key = ? AND ended_at_ms IS NULL AND ready_requested_at_ms IS NULL',
+      whereArgs: [session.owner, session.runKey],
     );
+    if (changed != 1) throw StateError('Could not save the end of timing.');
   }
 
   Future<Database> get _db async {

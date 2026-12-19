@@ -29,7 +29,7 @@ class TimingController extends ChangeNotifier {
   bool ending = false;
   bool ended = false;
   bool startConfirmed = false;
-  int? readyRequestedAtMs;
+  int? stopRequestedAtMs;
   int? otherPhonesReady;
   final assignmentConflicts = <String>{};
   Future<void>? _sync;
@@ -40,11 +40,12 @@ class TimingController extends ChangeNotifier {
   int get pending => captures.where((item) => item.pending).length;
   int get elapsedMs => clock?.elapsedMs ?? 0;
   bool get canRecord =>
-      clock != null && !ending && !ended && readyRequestedAtMs == null;
+      clock != null && !ending && !ended && stopRequestedAtMs == null;
+  bool get canAssign => !ending && (stopRequestedAtMs == null || ended);
   bool get needsSync =>
       pending > 0 ||
       (session.prepared && !startConfirmed) ||
-      (readyRequestedAtMs != null && !ended);
+      (stopRequestedAtMs != null && !ended);
   int get duplicates =>
       captures.where((item) => item.officialElapsedMs != null).length;
   Map<String, dynamic> get _run => {
@@ -68,7 +69,7 @@ class TimingController extends ChangeNotifier {
       await _reload();
       if (_disposed) return;
       ended = session.endedAtMs != null;
-      readyRequestedAtMs = session.readyRequestedAtMs;
+      stopRequestedAtMs = session.stopRequestedAtMs;
       clock = TimingClock(
         session,
         lastCaptureMs: captures.fold(0, (max, item) {
@@ -143,16 +144,15 @@ class TimingController extends ChangeNotifier {
   }
 
   Future<void> assign(String operationId, int runnerId) async {
-    if (ending ||
-        (readyRequestedAtMs != null && !ended) ||
-        currentTimingOwner() != session.owner) {
+    if (!canAssign || currentTimingOwner() != session.owner) {
       return;
     }
     await _save(() => _journal.assign(session, operationId, runnerId));
   }
 
   Future<void> clearAssignment(String operationId) async {
-    if (_sync != null ||
+    if (!canAssign ||
+        _sync != null ||
         currentTimingOwner() != session.owner ||
         !assignmentConflicts.remove(operationId)) {
       return;
@@ -171,11 +171,8 @@ class TimingController extends ChangeNotifier {
     }
 
     ending = true;
-    final atMs = session.startedAtMs + elapsedMs;
     try {
-      await _journal.requestReady(session.runKey, atMs);
-      readyRequestedAtMs = atMs;
-      clock?.stop();
+      await _requestStop();
       localMessage = null;
     } catch (_) {
       localMessage = 'Could not save that this phone finished timing.';
@@ -184,6 +181,14 @@ class TimingController extends ChangeNotifier {
       _notify();
     }
     await sync();
+  }
+
+  Future<void> _requestStop() async {
+    final elapsed = elapsedMs;
+    final atMs = session.startedAtMs + elapsed;
+    await _journal.requestStop(session, atMs);
+    stopRequestedAtMs = atMs;
+    clock?.stopAt(elapsed);
   }
 
   Future<bool> _save(Future<void> Function() operation) async {
@@ -244,9 +249,9 @@ class TimingController extends ChangeNotifier {
           rethrow;
         }
       }
-      if (readyRequestedAtMs != null && !ended && _writes == 0) {
+      if (stopRequestedAtMs case final atMs? when !ended && _writes == 0) {
         await _reload();
-        if (pending == 0) await _finishStationOnServer();
+        if (pending == 0) await _confirmStop(atMs);
       }
     } on DioException catch (error) {
       if (_disposed) return;
@@ -291,17 +296,20 @@ class TimingController extends ChangeNotifier {
     otherPhonesReady = result['ready_devices'] as int;
   }
 
-  Future<void> _finishStationOnServer() async {
+  Future<void> _confirmStop(int atMs) async {
     final response = await _dio.post<Map<String, dynamic>>(
-      '$_race/timing-ready',
+      session.isFollower
+          ? '$_race/timing-ready'
+          : Endpoints.stopRace(session.eventSlug),
       data: _run,
       options: _timeouts,
       cancelToken: _requests,
     );
-    if (_data(response)['run_key'] != session.runKey) {
+    final result = _data(response);
+    if (session.isFollower && result['run_key'] != session.runKey) {
       throw StateError('The server did not confirm this timing phone.');
     }
-    await _journal.closeSession(session, readyRequestedAtMs!);
+    await _journal.closeSession(session, atMs);
     ended = true;
   }
 
@@ -384,26 +392,19 @@ class TimingController extends ChangeNotifier {
             syncMessage ?? 'Sync the race start before ending the race.';
         return;
       }
-      final finishedAtMs = session.startedAtMs + elapsedMs;
-      final response = await _dio.post<Map<String, dynamic>>(
-        Endpoints.stopRace(session.eventSlug),
-        data: _run,
-        options: _timeouts,
-        cancelToken: _requests,
-      );
-      _data(response);
-      await _journal.closeSession(session, finishedAtMs);
-      clock?.stop();
-      ended = true;
-    } catch (error) {
-      localMessage = timingRequestMessage(
-        error,
-        'Could not confirm the race ended. Reconnect and try again.',
-      );
+      if (session.prepared && otherPhonesReady != session.deviceCount! - 1) {
+        localMessage =
+            'Wait for every other timing phone to sync and finish timing.';
+        return;
+      }
+      await _requestStop();
+    } catch (_) {
+      localMessage = 'Could not save that the race ended. Try again.';
     } finally {
       ending = false;
       _notify();
     }
+    await sync();
   }
 
   void _notify() {

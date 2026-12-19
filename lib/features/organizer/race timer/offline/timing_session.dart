@@ -30,7 +30,7 @@ class TimingSession {
     this.leadDeviceId,
     this.deviceId,
     this.deviceCount,
-    this.readyRequestedAtMs,
+    this.stopRequestedAtMs,
   });
 
   factory TimingSession.fromRow(Map<String, Object?> row) {
@@ -46,7 +46,7 @@ class TimingSession {
       leadDeviceId: row['lead_device_id'] as String?,
       deviceId: row['device_id'] as String?,
       deviceCount: row['device_count'] as int?,
-      readyRequestedAtMs: row['ready_requested_at_ms'] as int?,
+      stopRequestedAtMs: row['ready_requested_at_ms'] as int?,
       runners: roster
           .map(
             (runner) => TimingRunner.fromJson(runner as Map<String, dynamic>),
@@ -65,7 +65,7 @@ class TimingSession {
   final String? leadDeviceId;
   final String? deviceId;
   final int? deviceCount;
-  final int? readyRequestedAtMs;
+  final int? stopRequestedAtMs;
   bool get prepared => officialStartMs != null;
   bool get isFollower => prepared && leadDeviceId != deviceId;
   final List<TimingRunner> runners;
@@ -81,7 +81,7 @@ class TimingSession {
     'lead_device_id': leadDeviceId,
     'device_id': deviceId,
     'device_count': deviceCount,
-    'ready_requested_at_ms': readyRequestedAtMs,
+    'ready_requested_at_ms': stopRequestedAtMs,
     'roster': jsonEncode(runners.map((runner) => runner.toJson()).toList()),
   };
 }
@@ -126,21 +126,26 @@ class TimingClock {
     : _initialMs = max(
         lastCaptureMs,
         (session.endedAtMs ??
-                session.readyRequestedAtMs ??
+                session.stopRequestedAtMs ??
                 DateTime.now().millisecondsSinceEpoch) -
             session.startedAtMs,
       ) {
-    if (session.endedAtMs == null && session.readyRequestedAtMs == null) {
+    if (session.endedAtMs == null && session.stopRequestedAtMs == null) {
       _stopwatch.start();
     }
   }
 
   final int _initialMs;
   final Stopwatch _stopwatch = Stopwatch();
+  int? _stoppedMs;
 
-  int get elapsedMs => _initialMs + _stopwatch.elapsedMilliseconds;
+  int get elapsedMs =>
+      _stoppedMs ?? _initialMs + _stopwatch.elapsedMilliseconds;
 
-  void stop() => _stopwatch.stop();
+  void stopAt(int elapsedMs) {
+    _stopwatch.stop();
+    _stoppedMs = elapsedMs;
+  }
 }
 
 String formatRaceTime(int elapsedMs) {

@@ -104,6 +104,7 @@ void main() {
     var offline = resume;
     var loseStartReply = true;
     var loseFinishReply = true;
+    var loseStopReply = true;
     var lostReplies = 0;
     final network = InterceptorsWrapper(
       onRequest: (request, handler) {
@@ -123,9 +124,14 @@ void main() {
         final lostStart = loseStartReply && path.endsWith('/race/start');
         final lostFinish =
             loseFinishReply && path.endsWith('/race/finish-captures');
-        if (lostStart || lostFinish) {
+        final lostStop = loseStopReply && path.endsWith('/race/stop');
+        if (lostStart || lostFinish || lostStop) {
           if (lostStart) loseStartReply = false;
           if (lostFinish) loseFinishReply = false;
+          if (lostStop) {
+            loseStopReply = false;
+            offline = true;
+          }
           lostReplies++;
           handler.reject(
             DioException(
@@ -287,6 +293,30 @@ void main() {
 
     await tapText(tester, 'End race');
     await tester.tap(find.widgetWithText(FilledButton, 'End race'));
+    const waitingForClose =
+        'Timing stopped. Waiting for the server to confirm the race ended.';
+    await waitFor(tester, find.text(waitingForClose));
+    await waitFor(tester, find.textContaining('Waiting for a connection.'));
+    expect(loseStopReply, isFalse);
+
+    final waiting = (await TimingJournal.instance.recoverableSessions(
+      owner,
+    )).single;
+    expect(waiting.stopRequestedAtMs, isNotNull);
+    Navigator.of(tester.element(find.text('Race Control').first)).pop();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tapText(tester, 'Race Timer');
+    await tapText(tester, 'Resume $eventTitle');
+    await waitFor(tester, find.text(waitingForClose));
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'No Bib'))
+          .onPressed,
+      isNull,
+    );
+
+    offline = false;
+    await tapText(tester, 'Sync now');
     await waitFor(tester, find.text('Race ended'));
     final stopped = await dio.get<Map<String, dynamic>>(path);
     expect(stopped.data!['data']['session_status'], 'completed');
