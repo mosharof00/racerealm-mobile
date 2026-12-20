@@ -32,6 +32,12 @@ In **Keypad**, enter a bib and tap **Enter** to queue it. **Record next finish**
 4. At the start, open the prepared race and tap **Start prepared race** on the lead. Share its start code with the other timing phones. Enter it on each phone under **Join prepared race**. Each device saves finishes locally while disconnected.
 5. On secondary phones, use **Finish this phone** and let the app sync. The lead can end the race online after every other phone has finished syncing. The first synced time stays official if two phones capture the same bib. The other capture is retained for review.
 
+## Review and publish results
+
+After ending a race, open **Review results** from Race Control or select the event again from **Race Timer**. Use **Finish review** to assign or dismiss each No Bib capture and choose whether to keep a duplicate time. In **Standings**, the pencil button opens a correction for finish time, Did not finish, or Did not start. Each change requires a reason and appears in **History**.
+
+**Publish results** locks the standings and makes them available on the existing event leaderboard. Equal elapsed milliseconds share an overall place. Filtered views keep that overall place. If a save loses its connection, use **Retry save**. If another organizer session changed the draft, reload the results before making another edit.
+
 ## Race timer regression
 
 Seed the backend with `LocalRaceDemoSeeder`. On the Android emulator, run:
@@ -46,3 +52,5 @@ flutter test -d <device-id> \
 Use the iPhone simulator device ID and `127.0.0.1` for iOS. Use only the synthetic fixture accounts and events for this test.
 
 To exercise storage across two separate app launches, add `--no-uninstall --dart-define=RACE_REALM_TIMING_PHASE=save` to the first run. Run the same command with `RACE_REALM_TIMING_PHASE=resume` on the same device using the same app ID and local API URL. This fixture drops API requests and selected server responses to verify offline capture and replay.
+
+For the results workflow, run the same command with `integration_test/race_results_test.dart` on Android against a fresh demo database. The test creates and publishes results for the synthetic Local Android 5K event.

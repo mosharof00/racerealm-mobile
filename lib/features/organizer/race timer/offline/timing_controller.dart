@@ -28,6 +28,7 @@ class TimingController extends ChangeNotifier {
   bool _disposed = false;
   bool ending = false;
   bool ended = false;
+  bool resultsReviewAvailable = false;
   bool startConfirmed = false;
   int? stopRequestedAtMs;
   int? otherPhonesReady;
@@ -310,6 +311,7 @@ class TimingController extends ChangeNotifier {
       throw StateError('The server did not confirm this timing phone.');
     }
     await _journal.closeSession(session, atMs);
+    resultsReviewAvailable = result['results_review_available'] == true;
     ended = true;
   }
 

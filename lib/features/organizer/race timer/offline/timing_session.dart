@@ -148,11 +148,14 @@ class TimingClock {
   }
 }
 
-String formatRaceTime(int elapsedMs) {
+String formatRaceTime(int elapsedMs, {bool exact = false}) {
   final elapsed = Duration(milliseconds: elapsedMs);
   final hours = elapsed.inHours.toString().padLeft(2, '0');
   final minutes = (elapsed.inMinutes % 60).toString().padLeft(2, '0');
   final seconds = (elapsed.inSeconds % 60).toString().padLeft(2, '0');
   final tenths = (elapsed.inMilliseconds ~/ 100) % 10;
-  return '$hours:$minutes:$seconds.$tenths';
+  final fraction = exact
+      ? (elapsed.inMilliseconds % 1000).toString().padLeft(3, '0')
+      : tenths.toString();
+  return '$hours:$minutes:$seconds.$fraction';
 }

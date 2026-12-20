@@ -17,6 +17,7 @@ import '../offline/timing_journal.dart';
 import '../offline/timing_session.dart';
 import '../offline/timing_plan_api.dart';
 import 'prepared_timing_screen.dart';
+import 'race_results_screen.dart';
 
 class AllRecersScreen extends StatefulWidget {
   final String? eventSlug;
@@ -245,7 +246,22 @@ class _AllRecersScreenState extends State<AllRecersScreen> {
           stream: raceStatusRxObj.getRaceStatusData,
           builder: (context, snapshot) {
             final result = snapshot.data;
-            final data = result?.eventSlug == widget.eventSlug ? result?.data : null;
+            final data = result?.eventSlug == widget.eventSlug
+                ? result?.data
+                : null;
+            final slug = widget.eventSlug;
+            if (slug != null && data?.resultsReviewAvailable == true) {
+              return Center(
+                child: FilledButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => RaceResultsScreen(slug: slug),
+                    ),
+                  ),
+                  child: const Text('Review results'),
+                ),
+              );
+            }
             final participants = data?.participants ?? [];
             final summary = data?.summary;
             final totalCount = summary?.total ?? participants.length;
@@ -310,7 +326,10 @@ class _AllRecersScreenState extends State<AllRecersScreen> {
                               value: selectAll,
                               onChanged: filteredParticipants.isEmpty
                                   ? null
-                                  : (val) => _toggleSelectAll(val, filteredParticipants),
+                                  : (val) => _toggleSelectAll(
+                                      val,
+                                      filteredParticipants,
+                                    ),
                               checkColor: Colors.white,
                               activeColor: AppColor.c2196F3,
                               side: const BorderSide(color: AppColor.c707171),

@@ -59,12 +59,19 @@ class RaceStatusModel {
 class Data {
   Summary? summary;
   List<Participant>? participants;
+  bool resultsReviewAvailable;
 
-  Data({this.summary, this.participants});
+  Data({this.summary, this.participants, this.resultsReviewAvailable = false});
 
-  Data copyWith({Summary? summary, List<Participant>? participants}) => Data(
+  Data copyWith({
+    Summary? summary,
+    List<Participant>? participants,
+    bool? resultsReviewAvailable,
+  }) => Data(
     summary: summary ?? this.summary,
     participants: participants ?? this.participants,
+    resultsReviewAvailable:
+        resultsReviewAvailable ?? this.resultsReviewAvailable,
   );
 
   factory Data.fromRawJson(String str) => Data.fromJson(json.decode(str));
@@ -72,6 +79,7 @@ class Data {
   String toRawJson() => json.encode(toJson());
 
   factory Data.fromJson(Map<String, dynamic> json) => Data(
+    resultsReviewAvailable: json["results_review_available"] == true,
     summary: json["summary"] == null ? null : Summary.fromJson(json["summary"]),
     participants: json["participants"] == null
         ? []
@@ -82,6 +90,7 @@ class Data {
 
   Map<String, dynamic> toJson() => {
     "summary": summary?.toJson(),
+    "results_review_available": resultsReviewAvailable,
     "participants": participants == null
         ? []
         : List<dynamic>.from(participants!.map((x) => x.toJson())),

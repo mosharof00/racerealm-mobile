@@ -1,7 +1,10 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:aarongonzales01/features/user/profile/model/get_event_leader_board_by_rank_model.dart';
-import 'package:aarongonzales01/networks/api_acess.dart';
+import 'dart:async';
+
+import 'package:aarongonzales01/features/organizer/race timer/offline/timing_session.dart';
+import 'package:aarongonzales01/features/user/profile/data/rx_get_event_leader_board_by_rank/api.dart';
 import 'package:aarongonzales01/networks/endpoints.dart' as endpoints;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -29,6 +32,15 @@ class _RankWiseEventLeaderboardParticipantScreenState
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = "";
   bool _showAll = false;
+  Data? _results;
+  bool _loading = false;
+  bool _hasError = false;
+  int _request = 0;
+  Timer? _searchDelay;
+
+  bool get _hasMore =>
+      (_results?.pagination?.currentPage ?? 1) <
+      (_results?.pagination?.lastPage ?? 1);
 
   // Filter States
   String _selectedGender = "All"; // "All", "Male", "Female"
@@ -43,27 +55,48 @@ class _RankWiseEventLeaderboardParticipantScreenState
 
   @override
   void dispose() {
+    _searchDelay?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
-  void _fetchLeaderboard() {
-    String? genderParam;
-    if (_selectedGender != "All") {
-      genderParam = _selectedGender.toLowerCase(); // "male" or "female"
-    }
+  Future<void> _fetchLeaderboard({bool more = false}) async {
+    _searchDelay?.cancel();
+    if (more && (_loading || !_hasMore)) return;
+    final request = ++_request;
+    final existing = _results;
+    setState(() {
+      _loading = true;
+      _hasError = false;
+      if (!more) _results = null;
+    });
 
-    String? ageGroupParam;
-    if (_selectedAgeGroupKey.isNotEmpty && _selectedAgeGroupKey != "all") {
-      ageGroupParam = _selectedAgeGroupKey;
+    try {
+      final response = await GetEventLeaderBoardByRangApi.instance
+          .getEventLeaderBoardByRank(
+            eventSlug: widget.eventSlug,
+            search: _searchQuery,
+            gender: _selectedGender.toLowerCase(),
+            ageGroup: _selectedAgeGroupKey,
+            page: more ? (existing?.pagination?.currentPage ?? 1) + 1 : 1,
+          );
+      if (!mounted || request != _request) return;
+      final data = response.data;
+      if (data == null || data.event?.slug != widget.eventSlug) {
+        throw StateError('Unexpected leaderboard response.');
+      }
+      setState(() {
+        _results = more
+            ? data.copyWith(
+                leaderboard: [...?existing?.leaderboard, ...?data.leaderboard],
+              )
+            : data;
+      });
+    } catch (_) {
+      if (mounted && request == _request) setState(() => _hasError = true);
+    } finally {
+      if (mounted && request == _request) setState(() => _loading = false);
     }
-
-    getEventLeaderBoardByRangRxObj.fetchEventLeaderBoardByRank(
-      eventSlug: widget.eventSlug,
-      search: _searchQuery.isNotEmpty ? _searchQuery : null,
-      gender: genderParam,
-      ageGroup: ageGroupParam,
-    );
   }
 
   String _formatRecordedTime(dynamic timeSeconds) {
@@ -255,10 +288,12 @@ class _RankWiseEventLeaderboardParticipantScreenState
                             child: TextField(
                               controller: _searchController,
                               onChanged: (val) {
-                                setState(() {
-                                  _searchQuery = val;
-                                });
-                                _fetchLeaderboard();
+                                _searchQuery = val.trim();
+                                _searchDelay?.cancel();
+                                _searchDelay = Timer(
+                                  const Duration(milliseconds: 300),
+                                  _fetchLeaderboard,
+                                );
                               },
                               style: GoogleFonts.inter(
                                 color: Colors.white,
@@ -339,17 +374,23 @@ class _RankWiseEventLeaderboardParticipantScreenState
 
               // ── Participant List with StreamBuilder ─────────────
               Flexible(
-                child: StreamBuilder<GetEventLeaderBoardByRangModel>(
-                  stream: getEventLeaderBoardByRangRxObj.dataFetcher.stream,
-                  initialData:
-                      getEventLeaderBoardByRangRxObj.dataFetcher.valueOrNull,
-                  builder: (context, snapshot) {
-                    if (!snapshot.hasData) {
-                      return _buildShimmerList();
+                child: Builder(
+                  builder: (context) {
+                    if (_results == null && _hasError) {
+                      return Center(
+                        child: TextButton(
+                          onPressed: _fetchLeaderboard,
+                          child: const Text('Could not load results. Retry'),
+                        ),
+                      );
                     }
-
-                    final participants = snapshot.data?.data?.leaderboard ?? [];
-
+                    if (_results == null) return _buildShimmerList();
+                    if (_results!.resultsStatus == 'unpublished') {
+                      return const Center(
+                        child: Text('Results have not been published yet.'),
+                      );
+                    }
+                    final participants = _results!.leaderboard ?? [];
                     if (participants.isEmpty) {
                       return Padding(
                         padding: EdgeInsets.symmetric(vertical: 24.h),
@@ -380,7 +421,7 @@ class _RankWiseEventLeaderboardParticipantScreenState
                                 SizedBox(height: 12.h),
                             itemBuilder: (context, index) {
                               final participant = participants[index];
-                              final rank = participant.rank ?? (index + 1);
+                              final rank = participant.rank;
                               final name =
                                   (participant.name?.isNotEmpty == true
                                       ? participant.name!
@@ -388,9 +429,16 @@ class _RankWiseEventLeaderboardParticipantScreenState
                                   '';
                               final distance =
                                   "${participant.eventDistanceMeters ?? '0'} miles";
-                              final time = _formatRecordedTime(
-                                participant.recordedTimeSeconds,
-                              );
+                              final time = switch (participant.recordedTimeMs) {
+                                final ms? => formatRaceTime(ms, exact: true),
+                                null when participant.raceStatus == 'dnf' =>
+                                  'DNF',
+                                null when participant.raceStatus == 'dns' =>
+                                  'DNS',
+                                null => _formatRecordedTime(
+                                  participant.recordedTimeSeconds,
+                                ),
+                              };
 
                               return Container(
                                 padding: EdgeInsets.all(12.r),
@@ -403,7 +451,10 @@ class _RankWiseEventLeaderboardParticipantScreenState
                                 child: Row(
                                   children: [
                                     // Rank Badge (Gold, Silver, Orange, etc.)
-                                    _buildRankBadge(rank),
+                                    if (rank != null)
+                                      _buildRankBadge(rank)
+                                    else
+                                      const Text('—'),
                                     SizedBox(width: 12.w),
 
                                     // Avatar Profile Image
@@ -465,6 +516,20 @@ class _RankWiseEventLeaderboardParticipantScreenState
                             },
                           ),
                         ),
+
+                        if (_showAll && _hasMore)
+                          TextButton(
+                            onPressed: _loading
+                                ? null
+                                : () => _fetchLeaderboard(more: true),
+                            child: Text(
+                              _loading
+                                  ? 'Loading results…'
+                                  : _hasError
+                                  ? 'Retry loading more'
+                                  : 'Load more results',
+                            ),
+                          ),
 
                         // ── View All / Collapse Button ──────────────────
                         if (participants.length > 3) ...[

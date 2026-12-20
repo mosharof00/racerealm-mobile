@@ -56,17 +56,20 @@ class Data {
   Event? event;
   List<Leaderboard>? leaderboard;
   Pagination? pagination;
+  String? resultsStatus;
 
-  Data({this.event, this.leaderboard, this.pagination});
+  Data({this.event, this.leaderboard, this.pagination, this.resultsStatus});
 
   Data copyWith({
     Event? event,
     List<Leaderboard>? leaderboard,
     Pagination? pagination,
+    String? resultsStatus,
   }) => Data(
     event: event ?? this.event,
     leaderboard: leaderboard ?? this.leaderboard,
     pagination: pagination ?? this.pagination,
+    resultsStatus: resultsStatus ?? this.resultsStatus,
   );
 
   factory Data.fromRawJson(String str) => Data.fromJson(json.decode(str));
@@ -74,6 +77,7 @@ class Data {
   String toRawJson() => json.encode(toJson());
 
   factory Data.fromJson(Map<String, dynamic> json) => Data(
+    resultsStatus: json["results_status"] as String?,
     event: json["event"] == null ? null : Event.fromJson(json["event"]),
     leaderboard: json["leaderboard"] == null
         ? []
@@ -91,6 +95,7 @@ class Data {
         ? []
         : List<dynamic>.from(leaderboard!.map((x) => x.toJson())),
     "pagination": pagination?.toJson(),
+    "results_status": resultsStatus,
   };
 }
 
@@ -101,15 +106,12 @@ class Event {
 
   Event({this.slug, this.title, this.totalParticipants});
 
-  Event copyWith({
-    String? slug,
-    String? title,
-    int? totalParticipants,
-  }) => Event(
-    slug: slug ?? this.slug,
-    title: title ?? this.title,
-    totalParticipants: totalParticipants ?? this.totalParticipants,
-  );
+  Event copyWith({String? slug, String? title, int? totalParticipants}) =>
+      Event(
+        slug: slug ?? this.slug,
+        title: title ?? this.title,
+        totalParticipants: totalParticipants ?? this.totalParticipants,
+      );
 
   factory Event.fromRawJson(String str) => Event.fromJson(json.decode(str));
 
@@ -134,6 +136,7 @@ class Leaderboard {
   String? username;
   String? avatarUrl;
   dynamic recordedTimeSeconds;
+  int? recordedTimeMs;
   String? gender;
   String? ageGroup;
   String? raceStatus;
@@ -145,6 +148,7 @@ class Leaderboard {
     this.username,
     this.avatarUrl,
     this.recordedTimeSeconds,
+    this.recordedTimeMs,
     this.gender,
     this.ageGroup,
     this.raceStatus,
@@ -157,6 +161,7 @@ class Leaderboard {
     String? username,
     String? avatarUrl,
     dynamic recordedTimeSeconds,
+    int? recordedTimeMs,
     String? gender,
     String? ageGroup,
     String? raceStatus,
@@ -167,6 +172,7 @@ class Leaderboard {
     username: username ?? this.username,
     avatarUrl: avatarUrl ?? this.avatarUrl,
     recordedTimeSeconds: recordedTimeSeconds ?? this.recordedTimeSeconds,
+    recordedTimeMs: recordedTimeMs ?? this.recordedTimeMs,
     gender: gender ?? this.gender,
     ageGroup: ageGroup ?? this.ageGroup,
     raceStatus: raceStatus ?? this.raceStatus,
@@ -186,6 +192,7 @@ class Leaderboard {
     username: json["username"],
     avatarUrl: json["avatar_url"],
     recordedTimeSeconds: json["recorded_time_seconds"],
+    recordedTimeMs: json["recorded_time_ms"] as int?,
     gender: json["gender"],
     ageGroup: json["age_group"],
     raceStatus: json["race_status"],
@@ -198,6 +205,7 @@ class Leaderboard {
     "username": username,
     "avatar_url": avatarUrl,
     "recorded_time_seconds": recordedTimeSeconds,
+    "recorded_time_ms": recordedTimeMs,
     "gender": gender,
     "age_group": ageGroup,
     "race_status": raceStatus,

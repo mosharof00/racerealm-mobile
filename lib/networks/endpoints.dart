@@ -267,7 +267,7 @@ final class Endpoints {
     String endpoint = "/v1/events/$eventSlug/leaderboard";
     final List<String> params = [];
     if (search != null && search.isNotEmpty) {
-      params.add("search=$search");
+      params.add("search=${Uri.encodeQueryComponent(search)}");
     }
     if (gender != null && gender.isNotEmpty && gender.toLowerCase() != "all") {
       params.add("gender=${gender.toLowerCase()}");

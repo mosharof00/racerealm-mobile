@@ -9,6 +9,7 @@ import '../offline/timing_session.dart';
 import '../offline/timing_plan.dart';
 import '../widgets/racer_grid_card.dart';
 import '../widgets/timing_keypad.dart';
+import 'race_results_screen.dart';
 
 class OfflineRaceScreen extends StatefulWidget {
   const OfflineRaceScreen({super.key, required this.session});
@@ -169,6 +170,19 @@ class _OfflineRaceScreenState extends State<OfflineRaceScreen>
               widget.session.isFollower
                   ? 'Timing phone finished and synced'
                   : 'Race ended',
+            ),
+          if (_timing.resultsReviewAvailable)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.tonal(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        RaceResultsScreen(slug: widget.session.eventSlug),
+                  ),
+                ),
+                child: const Text('Review results'),
+              ),
             ),
           if (!_timing.ended && _timing.stopRequestedAtMs != null)
             Text(
