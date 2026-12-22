@@ -4,6 +4,7 @@ import GoogleMaps
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private let raceSpeech = RaceSpeechRecognizer()
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -30,5 +31,24 @@ import GoogleMaps
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let speechChannel = FlutterMethodChannel(
+      name: "racerealm/timing_speech",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    speechChannel.setMethodCallHandler { [weak self] call, result in
+      guard let self else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      switch call.method {
+      case "listen":
+        self.raceSpeech.listen(result)
+      case "cancel":
+        self.raceSpeech.cancel()
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 }

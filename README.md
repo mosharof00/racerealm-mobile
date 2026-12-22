@@ -24,6 +24,8 @@ Choose **Start race** for a standard online start or prepare the event for offli
 
 In **Keypad**, enter a bib and tap **Enter** to queue it. **Record next finish** uses the first queued bib, and **Record same time** saves one elapsed time for all queued bibs. To record a typed bib immediately, tap **Record bib finish**. The phone saves the queue with the race, including while offline.
 
+For the voice prototype, tap **Speak bib** once per command and say each digit, then “enter” or “tap.” For example, “one two three enter” queues bib 123, and “one two three tap” records its finish as soon as the recognizer finalizes the command. The app requires on-device US English recognition, which depends on the device and installed language model. Use the keypad if speech access is unavailable or the command is unclear. Before using voice for official finishes, measure recognition accuracy and the delay from speech to capture on the race devices.
+
 ## Prepare an offline race
 
 1. While connected, sign in on each timing phone with the same Organizer account. Open **Race Timer**, choose the event, and open the roster.

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../offline/timing_controller.dart';
 import '../offline/timing_session.dart';
+import 'spoken_timing_button.dart';
 
 class TimingKeypad extends StatefulWidget {
   const TimingKeypad({super.key, required this.timing});
@@ -63,6 +64,11 @@ class _TimingKeypadState extends State<TimingKeypad> {
               icon: const Icon(Icons.backspace_outlined),
             ),
           ],
+        ),
+        const SizedBox(height: 8),
+        SpokenTimingButton(
+          enabled: timing.canRecord,
+          submitBib: timing.submitBib,
         ),
         GridView.count(
           crossAxisCount: 3,
