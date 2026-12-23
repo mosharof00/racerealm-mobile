@@ -3,6 +3,7 @@ import 'package:aarongonzales01/features/organizer/community/presentation/commun
 import 'package:aarongonzales01/features/organizer/events/presentation/events_screen.dart';
 import 'package:aarongonzales01/features/organizer/home/presentation/organizer_home_screen.dart';
 import 'package:aarongonzales01/features/organizer/participant/presentation/participant_screen.dart';
+import 'package:aarongonzales01/helpers/push_notifications.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -16,6 +17,13 @@ class NavbarOrganizerMenu extends StatefulWidget {
 
 class _NNavbarOrganizerMenuState extends State<NavbarOrganizerMenu> {
   int _selectedIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Links this phone for push and loads the unread badge.
+    PushNotifications.onSignedIn();
+  }
 
   final List<Widget> _screens = [
     const OrganizerHomeScreen(),

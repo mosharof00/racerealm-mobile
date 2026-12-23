@@ -2,6 +2,7 @@ import 'package:aarongonzales01/constants/app_constants.dart';
 import 'package:aarongonzales01/helpers/all_routes.dart';
 import 'package:aarongonzales01/helpers/di.dart';
 import 'package:aarongonzales01/helpers/navigation_service.dart';
+import 'package:aarongonzales01/helpers/push_notifications.dart';
 import 'package:aarongonzales01/helpers/toast.dart';
 import 'package:aarongonzales01/networks/dio/dio.dart';
 
@@ -20,6 +21,7 @@ final class Session {
     appData.write(kKeyIsProfileSelected, false);
     appData.write(kKeyUserRole, '');
     DioSingleton.instance.create();
+    PushNotifications.onSignedOut();
   }
 
   /// Clears the session and returns to the login screen with an empty back

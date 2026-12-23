@@ -14,6 +14,7 @@ import '/helpers/all_routes.dart';
 import 'helpers/di.dart';
 import 'helpers/language.dart';
 import 'helpers/navigation_service.dart';
+import 'helpers/push_notifications.dart';
 import 'helpers/register_provider.dart';
 import 'networks/dio/dio.dart';
 import 'networks/endpoints.dart';
@@ -46,6 +47,14 @@ void main() async {
   final firebaseOptions = firebaseOptionsFromEnvironment();
   if (firebaseOptions != null) {
     await Firebase.initializeApp(options: firebaseOptions);
+  } else {
+    // Fall back to the platform file (google-services.json or
+    // GoogleService-Info.plist). Without one the app runs with push off.
+    try {
+      await Firebase.initializeApp();
+    } catch (_) {
+      debugPrint('Firebase is not configured; push notifications are off.');
+    }
   }
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
@@ -55,6 +64,7 @@ void main() async {
   diSetup();
   // initiInternetChecker();
   DioSingleton.instance.create();
+  await PushNotifications.start();
 
   // Set status bar color
   SystemChrome.setSystemUIOverlayStyle(

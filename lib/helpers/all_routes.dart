@@ -18,7 +18,7 @@ import 'package:aarongonzales01/features/organizer/events/presentation/update_ev
 import 'package:aarongonzales01/features/organizer/community/presentation/create_new_challenges_screen.dart';
 import 'package:aarongonzales01/features/organizer/community/presentation/create_social_feed_screen.dart';
 import 'package:aarongonzales01/features/organizer/home/presentation/all_recent_events_screen%20.dart';
-import 'package:aarongonzales01/features/organizer/home/presentation/notification_organizer_screen.dart';
+import 'package:aarongonzales01/features/notifications/presentation/notifications_screen.dart';
 import 'package:aarongonzales01/features/organizer/profile/presentation/all_mail_screen.dart';
 import 'package:aarongonzales01/features/organizer/profile/presentation/edit_profile_screen.dart';
 import 'package:aarongonzales01/features/organizer/profile/presentation/email_preview_screen.dart';
@@ -429,11 +429,11 @@ final class RouteGenerator {
       case Routes.notificationOrganizerScreen:
         return Platform.isAndroid
             ? _FadedTransitionRoute(
-                widget: NotificationOrganizerScreen(),
+                widget: const NotificationsScreen(),
                 settings: settings,
               )
             : CupertinoPageRoute(
-                builder: (context) => NotificationOrganizerScreen(),
+                builder: (context) => const NotificationsScreen(),
               );
 
       case Routes.allRecersScreen:

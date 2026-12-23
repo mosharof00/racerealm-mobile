@@ -49,6 +49,11 @@ final class Endpoints {
       "/user/notification-preferences";
   static String toggleNotificationPreference(String type) =>
       "/user/notification-preferences/toggle?type=$type";
+  static String notifications({int page = 1, int perPage = 20}) =>
+      "/user/notifications?page=$page&per_page=$perPage";
+  static String readNotification(String id) => "/user/notifications/$id/read";
+  static String readAllNotifications() => "/user/notifications/read-all";
+  static String deleteNotification(String id) => "/user/notifications/$id";
 
   static String shopCategories() => "/v1/shop/categories";
   static String startRace(String slug) => "/v1/events/$slug/race/start";

@@ -1,3 +1,4 @@
+import 'package:aarongonzales01/common_widgets/notification_badge.dart';
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
 import 'package:aarongonzales01/assets_helper/app_images.dart';
@@ -147,16 +148,18 @@ class OrganiserHomeHeaderWidget extends StatelessWidget
                     ),
                     GestureDetector(
                       onTap: onTapNotification,
-                      child: Container(
-                        padding: EdgeInsets.all(10.w),
-                        decoration: BoxDecoration(
-                          color: AppColor.c282828,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Image.asset(
-                          'assets/images/notification.png',
-                          width: 24.w,
-                          height: 24.h,
+                      child: NotificationBadge(
+                        child: Container(
+                          padding: EdgeInsets.all(10.w),
+                          decoration: BoxDecoration(
+                            color: AppColor.c282828,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Image.asset(
+                            'assets/images/notification.png',
+                            width: 24.w,
+                            height: 24.h,
+                          ),
                         ),
                       ),
                     ),

@@ -4,6 +4,7 @@ import 'package:aarongonzales01/features/user/home/presentation/user_home_screen
 import 'package:aarongonzales01/features/user/routes/presentation/routes_screen.dart';
 import 'package:aarongonzales01/features/user/shop/presentation/shop_screen.dart';
 import 'package:aarongonzales01/features/user/social/presentation/social_screen.dart';
+import 'package:aarongonzales01/helpers/push_notifications.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +20,13 @@ class UserNavigationMenu extends StatefulWidget {
 
 class _UserNavigationMenuState extends State<UserNavigationMenu> {
   int _selectedIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Links this phone for push and loads the unread badge.
+    PushNotifications.onSignedIn();
+  }
 
   final List<Widget> _screens = [
     const UserHomeScreen(),

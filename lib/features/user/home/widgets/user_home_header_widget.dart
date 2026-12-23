@@ -2,7 +2,8 @@
 
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/common_widgets/profile_avatar.dart';
-import 'package:aarongonzales01/features/user/home/presentation/notifications_screen.dart';
+import 'package:aarongonzales01/common_widgets/notification_badge.dart';
+import 'package:aarongonzales01/features/notifications/presentation/notifications_screen.dart';
 import 'package:aarongonzales01/features/user/home/presentation/search_races_screen.dart';
 import 'package:aarongonzales01/features/user/profile/model/personal_information_info_model.dart';
 import 'package:aarongonzales01/features/user/profile/presentation/profile_screen.dart';
@@ -152,17 +153,18 @@ class _UserHomeHeaderState extends State<UserHomeHeader> {
                             ),
                           );
                         },
-                        child: Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            // color: Colors.white.withOpacity(0.1),
-                            color: AppColor.c212B36,
-                            shape: BoxShape.circle,
-                          ),
-                          child: SvgPicture.asset(
-                            'assets/icons/notifications.svg',
-                            width: 24,
-                            height: 24,
+                        child: NotificationBadge(
+                          child: Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: AppColor.c212B36,
+                              shape: BoxShape.circle,
+                            ),
+                            child: SvgPicture.asset(
+                              'assets/icons/notifications.svg',
+                              width: 24,
+                              height: 24,
+                            ),
                           ),
                         ),
                       ),

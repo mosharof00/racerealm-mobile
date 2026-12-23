@@ -70,6 +70,7 @@ dependencies:
    # Firebase Core ও Authentication
   firebase_core: ^5.0.0
   firebase_auth: ^7.0.0
+  firebase_messaging: ^17.2.0
   
   # Google & Apple Sign-In
   sign_in_with_apple: ^8.2.0
