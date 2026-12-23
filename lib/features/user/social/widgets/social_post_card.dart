@@ -9,7 +9,7 @@ import 'package:aarongonzales01/assets_helper/app_fonts.dart';
 import 'package:aarongonzales01/features/user/note_details/presentation/note_details_screen.dart';
 import 'package:aarongonzales01/features/user/social/model/get_feed_list_model.dart';
 import 'package:aarongonzales01/features/user/social/model/social_post_model.dart';
-import 'report_bottom_sheet.dart';
+import 'package:aarongonzales01/features/moderation/moderation_actions.dart';
 import 'package:aarongonzales01/helpers/url_lunch.dart';
 import 'package:aarongonzales01/networks/api_acess.dart';
 
@@ -111,10 +111,20 @@ class _SocialPostCardState extends State<SocialPostCard> {
               ),
               PopupMenuButton<String>(
                 onSelected: (value) async {
-                  if (value == 'Report') {
-                    _showReportBottomSheet(context);
+                  final slug = widget.post.slug;
+                  if (value == 'Report' && slug != null) {
+                    await Moderation.reportPost(context, slug);
+                  } else if (value == 'Hide' && slug != null) {
+                    await Moderation.hidePost(slug);
+                  } else if (value == 'Block' && _authorUsername != null) {
+                    await Moderation.blockUser(
+                      context,
+                      username: _authorUsername!,
+                      name: widget.post.authorName ??
+                          widget.post.postCreator?.name ??
+                          '',
+                    );
                   } else if (value == 'Delete') {
-                    final slug = widget.post.slug;
                     if (slug != null && slug.isNotEmpty) {
                       showDialog(
                         context: context,
@@ -154,7 +164,7 @@ class _SocialPostCardState extends State<SocialPostCard> {
                   size: 20.sp,
                 ),
                 itemBuilder: (context) {
-                  if (widget.isMyPost) {
+                  if (_isMine) {
                     return [
                       PopupMenuItem(
                         value: 'Edit',
@@ -194,56 +204,16 @@ class _SocialPostCardState extends State<SocialPostCard> {
                       ),
                     ];
                   }
-                  if (widget.isFollowingTab) {
-                    return [
-                      PopupMenuItem(
-                        value: 'Pin in Club',
-                        child: Text(
-                          'Pin in Club',
-                          style: TextFontStyle.textStyle14InterW400.copyWith(
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: 'Delete',
-                        child: Text(
-                          'Delete',
-                          style: TextFontStyle.textStyle14InterW400.copyWith(
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ];
-                  }
                   return [
-                    PopupMenuItem(
-                      value: 'Report',
-                      child: Text(
-                        'Report',
-                        style: TextFontStyle.textStyle14InterW400.copyWith(
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'Hide',
-                      child: Text(
-                        'Hide',
-                        style: TextFontStyle.textStyle14InterW400.copyWith(
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'Block',
-                      child: Text(
+                    _menuItem('Report', Icons.flag_outlined, 'Report post'),
+                    _menuItem('Hide', Icons.visibility_off_outlined, 'Hide post'),
+                    if (_authorUsername != null)
+                      _menuItem(
                         'Block',
-                        style: TextFontStyle.textStyle14InterW400.copyWith(
-                          color: Colors.white,
-                        ),
+                        Icons.block,
+                        'Block ${widget.post.authorName ?? widget.post.postCreator?.name ?? 'author'}',
+                        color: Colors.redAccent,
                       ),
-                    ),
                   ];
                 },
               ),
@@ -480,12 +450,39 @@ class _SocialPostCardState extends State<SocialPostCard> {
     );
   }
 
-  void _showReportBottomSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => const ReportBottomSheet(),
-    );
+  bool get _isMine => widget.isMyPost || widget.post.isOwnPost == true;
+
+  /// Who wrote the post. Club posts name the club, so the author comes
+  /// from the separate author field.
+  String? get _authorUsername {
+    final author = widget.post.authorUsername;
+    if (author != null && author.isNotEmpty) return author;
+    final creator = widget.post.postCreator;
+    if (creator?.isClub != true && (creator?.slug?.isNotEmpty ?? false)) {
+      return creator!.slug;
+    }
+    return null;
   }
+
+  PopupMenuItem<String> _menuItem(
+    String value,
+    IconData icon,
+    String label, {
+    Color color = Colors.white,
+  }) => PopupMenuItem(
+    value: value,
+    child: Row(
+      children: [
+        Icon(icon, color: color, size: 18.sp),
+        SizedBox(width: 10.w),
+        Flexible(
+          child: Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            style: TextFontStyle.textStyle14InterW400.copyWith(color: color),
+          ),
+        ),
+      ],
+    ),
+  );
 }

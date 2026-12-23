@@ -136,6 +136,11 @@ class Post {
   String? shareLink;
   String? createdAt;
 
+  /// The person who wrote the post, also for club posts. Used to block them.
+  String? authorUsername;
+  String? authorName;
+  bool? isOwnPost;
+
   Post({
     this.slug,
     this.postCreator,
@@ -147,6 +152,9 @@ class Post {
     this.isLiked,
     this.shareLink,
     this.createdAt,
+    this.authorUsername,
+    this.authorName,
+    this.isOwnPost,
   });
 
   Post copyWith({
@@ -160,6 +168,9 @@ class Post {
     bool? isLiked,
     String? shareLink,
     String? createdAt,
+    String? authorUsername,
+    String? authorName,
+    bool? isOwnPost,
   }) => Post(
     slug: slug ?? this.slug,
     postCreator: postCreator ?? this.postCreator,
@@ -171,6 +182,9 @@ class Post {
     isLiked: isLiked ?? this.isLiked,
     shareLink: shareLink ?? this.shareLink,
     createdAt: createdAt ?? this.createdAt,
+    authorUsername: authorUsername ?? this.authorUsername,
+    authorName: authorName ?? this.authorName,
+    isOwnPost: isOwnPost ?? this.isOwnPost,
   );
 
   factory Post.fromRawJson(String str) => Post.fromJson(json.decode(str));
@@ -194,6 +208,9 @@ class Post {
     isLiked: json["is_liked"],
     shareLink: json["share_link"],
     createdAt: json["created_at"],
+    authorUsername: json["author"] is Map ? json["author"]["username"] : null,
+    authorName: json["author"] is Map ? json["author"]["name"] : null,
+    isOwnPost: json["is_own_post"],
   );
 
   Map<String, dynamic> toJson() => {

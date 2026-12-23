@@ -1,5 +1,6 @@
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
+import 'package:aarongonzales01/features/moderation/moderation_actions.dart';
 import 'package:aarongonzales01/features/organizer/community/model/all_comment_model.dart';
 import 'package:aarongonzales01/features/organizer/community/data/rx_social_feed_comments/api.dart';
 import 'package:aarongonzales01/features/organizer/community/data/rx_social_feed_comment_create/api.dart';
@@ -83,15 +84,18 @@ class _FeedPostWidgetState extends State<FeedPostWidget> {
     });
     try {
       final res = await SocialFeedCommentsApi.instance.getComments(slug);
+      if (!mounted) return;
       setState(() {
         _comments = res.data?.comments ?? [];
       });
     } catch (e) {
       debugPrint("Error fetching comments: $e");
     } finally {
-      setState(() {
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -209,6 +213,8 @@ class _FeedPostWidgetState extends State<FeedPostWidget> {
                   ],
                 ),
               ),
+              if (comment.isOwnComment != true && comment.commentId != null)
+                _commentMenu(comment),
             ],
           ),
           if (!isReply) ...[
@@ -219,6 +225,59 @@ class _FeedPostWidgetState extends State<FeedPostWidget> {
               );
             }),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// Report or block, for comments written by someone else.
+  Widget _commentMenu(Comment comment) {
+    final username = comment.commenter?.username;
+    final name = comment.commenter?.name ?? username ?? 'this person';
+    return SizedBox(
+      width: 28.w,
+      height: 28.w,
+      child: PopupMenuButton<String>(
+        padding: EdgeInsets.zero,
+        tooltip: 'Comment options',
+        color: const Color(0xFF1A2540),
+        icon: Icon(
+          Icons.more_horiz,
+          color: Colors.white.withValues(alpha: 0.5),
+          size: 18.sp,
+        ),
+        onSelected: (value) async {
+          if (value == 'report') {
+            await Moderation.reportComment(context, comment.commentId!);
+          } else if (value == 'block' && username != null) {
+            final blocked = await Moderation.blockUser(
+              context,
+              username: username,
+              name: name,
+            );
+            if (blocked) await _fetchComments();
+          }
+        },
+        itemBuilder: (_) => [
+          PopupMenuItem(
+            value: 'report',
+            child: Text(
+              'Report comment',
+              style: TextFontStyle.textStyle14InterW400.copyWith(
+                color: Colors.white,
+              ),
+            ),
+          ),
+          if (username != null && username.isNotEmpty)
+            PopupMenuItem(
+              value: 'block',
+              child: Text(
+                'Block $name',
+                style: TextFontStyle.textStyle14InterW400.copyWith(
+                  color: Colors.redAccent,
+                ),
+              ),
+            ),
         ],
       ),
     );

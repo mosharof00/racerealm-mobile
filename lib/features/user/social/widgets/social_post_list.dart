@@ -3,7 +3,6 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/networks/api_acess.dart';
 import 'package:aarongonzales01/features/user/social/model/get_feed_list_model.dart';
-import 'package:aarongonzales01/features/user/social/model/get_following_list_model.dart' as following;
 import 'package:aarongonzales01/features/user/social/model/get_club_list_model.dart' as club;
 import 'club_card.dart';
 import 'social_dummy_data.dart';
@@ -105,7 +104,7 @@ class SocialPostList extends StatelessWidget {
               child: CircularProgressIndicator(color: AppColor.c2196F3),
             );
           }
-          return StreamBuilder<following.GetFollowingListModel>(
+          return StreamBuilder<GetFeedListModel>(
             stream: getFollowingFeedListRxObj.getFollowingFeedListData,
             builder: (context, snapshot) {
               if (snapshot.hasError) {
@@ -158,35 +157,8 @@ class SocialPostList extends StatelessWidget {
                       },
                     );
                   }
-                  final post = posts[index];
-                  final mappedPost = Post(
-                    slug: post.slug,
-                    caption: post.caption,
-                    images: post.images,
-                    videos: post.videos,
-                    likesCount: post.likesCount,
-                    commentsCount: post.commentsCount,
-                    isLiked: post.isLiked,
-                    shareLink: post.shareLink,
-                    createdAt: post.createdAt != null
-                        ? following.createdAtValues.reverse[post.createdAt]
-                        : null,
-                    postCreator: post.postCreator != null
-                        ? PostCreator(
-                            slug: post.postCreator!.slug != null
-                                ? following.slugValues.reverse[post.postCreator!.slug]
-                                : null,
-                            name: post.postCreator!.name != null
-                                ? following.nameValues.reverse[post.postCreator!.name]
-                                : null,
-                            avatar: post.postCreator!.avatar,
-                            isClub: post.postCreator!.isClub,
-                            isFollowing: post.postCreator!.isFollowing,
-                          )
-                        : null,
-                  );
                   return SocialPostCard(
-                    post: mappedPost,
+                    post: posts[index],
                     isFollowingTab: true,
                     isMyPost: false,
                   );

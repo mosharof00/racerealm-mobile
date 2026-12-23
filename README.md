@@ -68,3 +68,5 @@ until adb shell pm grant com.racerealm.app android.permission.POST_NOTIFICATIONS
 ```
 
 `integration_test/signed_in_devices_test.dart` runs the same way. It checks the signed-in devices list, signing out another device (its token must stop working at once), and **Sign out of all devices**.
+
+`integration_test/moderation_test.dart` also runs the same way. Another runner posts three times. The participant then reports one post, hides one, and blocks the runner from the third, and each post must leave the feed. Finally the participant unblocks the runner from **Blocked users**.

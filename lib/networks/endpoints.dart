@@ -58,6 +58,14 @@ final class Endpoints {
   static String signOutDevice(int id) => "/user/devices/$id";
   static String signOutAllDevices() => "/user/devices/sign-out-all";
 
+  // moderation: report, hide, block
+  static String reportPost(String slug) => "/v1/posts/$slug/report";
+  static String hidePost(String slug) => "/v1/posts/$slug/hide";
+  static String reportComment(int commentId) =>
+      "/v1/posts/comments/$commentId/report";
+  static String blockUser(String username) => "/v1/users/$username/block";
+  static String blockedUsers() => "/user/blocked-users";
+
   static String shopCategories() => "/v1/shop/categories";
   static String startRace(String slug) => "/v1/events/$slug/race/start";
   static String stopRace(String slug) => "/v1/events/$slug/race/stop";

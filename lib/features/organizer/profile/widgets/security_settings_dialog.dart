@@ -1,6 +1,7 @@
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
 import 'package:aarongonzales01/features/devices/signed_in_devices_screen.dart';
+import 'package:aarongonzales01/features/moderation/blocked_users_screen.dart';
 import 'package:aarongonzales01/helpers/all_routes.dart';
 import 'package:aarongonzales01/helpers/navigation_service.dart';
 import 'package:flutter/material.dart';
@@ -47,6 +48,21 @@ class _SecuritySettingsDialogState extends State<SecuritySettingsDialog> {
                 NavigationService.navigatorKey.currentState!.push(
                   MaterialPageRoute<void>(
                     builder: (_) => const SignedInDevicesScreen(),
+                  ),
+                );
+              },
+            ),
+            SizedBox(height: 8.h),
+            _buildOption(
+              index: 2,
+              icon: Icons.block_rounded,
+              title: "Blocked Users",
+              onTap: () {
+                setState(() => _selectedIndex = 2);
+                Navigator.pop(context);
+                NavigationService.navigatorKey.currentState!.push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const BlockedUsersScreen(),
                   ),
                 );
               },

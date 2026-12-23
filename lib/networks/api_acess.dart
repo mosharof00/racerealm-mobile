@@ -112,7 +112,6 @@ import 'package:aarongonzales01/features/user/social/model/get_feed_list_model.d
 import 'package:aarongonzales01/features/user/social/data/rx_follow_user/rx.dart';
 import 'package:aarongonzales01/features/user/social/model/user_follow_model.dart';
 import 'package:aarongonzales01/features/user/social/data/rx_get_following_feed_list/rx.dart';
-import 'package:aarongonzales01/features/user/social/model/get_following_list_model.dart';
 import 'package:aarongonzales01/features/user/social/data/rx_get_club_list/rx.dart';
 import 'package:aarongonzales01/features/user/social/model/get_club_list_model.dart';
 import 'package:aarongonzales01/features/user/social/data/rx_join_club/rx.dart';
@@ -480,8 +479,8 @@ ParticipantDeleteRx participantDeleteRxObj = ParticipantDeleteRx(
 
 // ------------- Get Following Feed List Api Access -----------------//
 GetFollowingFeedListRx getFollowingFeedListRxObj = GetFollowingFeedListRx(
-  empty: GetFollowingListModel(),
-  dataFetcher: BehaviorSubject<GetFollowingListModel>(),
+  empty: GetFeedListModel(),
+  dataFetcher: BehaviorSubject<GetFeedListModel>(),
 );
 
 // ------------- Get Club List Api Access -----------------//

@@ -5,6 +5,7 @@ import 'package:aarongonzales01/common_widgets/custom_back_button.dart';
 import 'package:aarongonzales01/common_widgets/custom_delete_account_widget.dart';
 import 'package:aarongonzales01/common_widgets/custom_logout_widget.dart';
 import 'package:aarongonzales01/features/devices/signed_in_devices_screen.dart';
+import 'package:aarongonzales01/features/moderation/blocked_users_screen.dart';
 import 'package:aarongonzales01/features/user/profile/model/personal_information_info_model.dart';
 import 'package:aarongonzales01/features/user/profile/presentation/change_password_screen.dart';
 import 'package:aarongonzales01/features/user/profile/presentation/daily_step_screen.dart';
@@ -148,8 +149,19 @@ class SettingBody extends StatelessWidget {
                       color: Colors.white.withValues(alpha: 0.7),
                       size: 20.sp,
                     ),
-                    showDivider: false,
+                    showDivider: true,
                     onTap: () => Get.to(() => const SignedInDevicesScreen()),
+                  ),
+                  SettingInfoRow(
+                    icon: Icons.block_rounded,
+                    label: "Blocked users",
+                    trailing: Icon(
+                      Icons.chevron_right_rounded,
+                      color: Colors.white.withValues(alpha: 0.7),
+                      size: 20.sp,
+                    ),
+                    showDivider: false,
+                    onTap: () => Get.to(() => const BlockedUsersScreen()),
                   ),
                   // SettingInfoRow(
                   //   icon: Icons.link_rounded,

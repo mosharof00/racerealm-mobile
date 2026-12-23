@@ -1,5 +1,5 @@
 import 'dart:developer';
-import 'package:aarongonzales01/features/user/social/model/get_following_list_model.dart';
+import 'package:aarongonzales01/features/user/social/model/get_feed_list_model.dart';
 import 'package:aarongonzales01/helpers/toast.dart';
 import 'package:aarongonzales01/networks/rx_base.dart';
 import 'package:flutter/foundation.dart';
@@ -7,7 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:rxdart/rxdart.dart';
 import 'api.dart';
 
-final class GetFollowingFeedListRx extends RxResponseInt<GetFollowingListModel> {
+final class GetFollowingFeedListRx extends RxResponseInt<GetFeedListModel> {
   final api = GetFollowingFeedListApi.instance;
 
   GetFollowingFeedListRx({required super.empty, required super.dataFetcher});
@@ -18,7 +18,7 @@ final class GetFollowingFeedListRx extends RxResponseInt<GetFollowingListModel> 
   int currentPage = 1;
   bool hasMoreData = true;
 
-  ValueStream<GetFollowingListModel> get getFollowingFeedListData => dataFetcher.stream;
+  ValueStream<GetFeedListModel> get getFollowingFeedListData => dataFetcher.stream;
 
   Future<void> fetchFollowingFeedList({
     int perPage = 10,
