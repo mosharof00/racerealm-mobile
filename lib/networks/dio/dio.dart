@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '/helpers/di.dart';
 import '../../constants/app_constants.dart';
 import '../endpoints.dart';
+import '/helpers/session.dart';
 
 final class DioSingleton {
   static final DioSingleton _singleton = DioSingleton._internal();
@@ -15,16 +16,16 @@ final class DioSingleton {
 
   void create() {
     BaseOptions options = BaseOptions(
-        baseUrl: url,
-        connectTimeout: const Duration(milliseconds: 100000), 
-        receiveTimeout: const Duration(milliseconds: 100000),
-        headers: {
-          NetworkConstants.ACCEPT: NetworkConstants.ACCEPT_TYPE,
-          NetworkConstants.ACCEPT_LANGUAGE: appData.read(kKeyCountryCode) ?? "pt",
-          NetworkConstants.APP_KEY: NetworkConstants.APP_KEY_VALUE,
-        });
-    dio = Dio(options)
-      ..interceptors.add(TokenRefreshInterceptor());
+      baseUrl: url,
+      connectTimeout: const Duration(milliseconds: 100000),
+      receiveTimeout: const Duration(milliseconds: 100000),
+      headers: {
+        NetworkConstants.ACCEPT: NetworkConstants.ACCEPT_TYPE,
+        NetworkConstants.ACCEPT_LANGUAGE: appData.read(kKeyCountryCode) ?? "en",
+        NetworkConstants.APP_KEY: NetworkConstants.APP_KEY_VALUE,
+      },
+    );
+    dio = Dio(options)..interceptors.add(TokenRefreshInterceptor());
   }
 
   void update(String auth) {
@@ -36,15 +37,14 @@ final class DioSingleton {
       responseType: ResponseType.json,
       headers: {
         NetworkConstants.ACCEPT: NetworkConstants.ACCEPT_TYPE,
-        NetworkConstants.ACCEPT_LANGUAGE: appData.read(kKeyLanguage) ?? "pt",
+        NetworkConstants.ACCEPT_LANGUAGE: appData.read(kKeyLanguage) ?? "en",
         NetworkConstants.APP_KEY: NetworkConstants.APP_KEY_VALUE,
         NetworkConstants.AUTHORIZATION: "Bearer $auth",
       },
       connectTimeout: const Duration(milliseconds: 100000),
       receiveTimeout: const Duration(milliseconds: 100000),
     );
-    dio = Dio(options)
-      ..interceptors.add(TokenRefreshInterceptor());
+    dio = Dio(options)..interceptors.add(TokenRefreshInterceptor());
   }
 
   void updateLanguage(String countryCode) {
@@ -58,81 +58,143 @@ final class DioSingleton {
         NetworkConstants.ACCEPT: NetworkConstants.ACCEPT_TYPE,
         NetworkConstants.ACCEPT_LANGUAGE: countryCode,
         NetworkConstants.APP_KEY: NetworkConstants.APP_KEY_VALUE,
-        NetworkConstants.AUTHORIZATION: "Bearer ${appData.read(kKeyAccessToken)} ",
+        NetworkConstants.AUTHORIZATION:
+            "Bearer ${appData.read(kKeyAccessToken)} ",
       },
       connectTimeout: const Duration(milliseconds: 100000),
       receiveTimeout: const Duration(milliseconds: 100000),
     );
-    dio = Dio(options)
-      ..interceptors.add(TokenRefreshInterceptor());
+    dio = Dio(options)..interceptors.add(TokenRefreshInterceptor());
   }
 }
 
-class TokenRefreshInterceptor extends Interceptor {
+/// Refreshes an expired access token once and retries the request.
+///
+/// [QueuedInterceptor] handles failed requests one at a time, so a burst of
+/// 401s triggers a single refresh. The server rotates the refresh token on
+/// every refresh, so a second parallel refresh would fail and sign the user
+/// out. Requests that failed with the old token are retried with the token
+/// the first refresh produced.
+class TokenRefreshInterceptor extends QueuedInterceptor {
+  TokenRefreshInterceptor({
+    void Function()? onSessionExpired,
+    Dio Function()? plainClient,
+  }) : _onSessionExpired = onSessionExpired ?? Session.expire,
+       _plainClient = plainClient ?? (() => Dio(BaseOptions(baseUrl: url)));
+
+  static const _retriedKey = 'race_realm_retried_after_refresh';
+
+  final void Function() _onSessionExpired;
+
+  /// Client without this interceptor, for the refresh call and the retry.
+  final Dio Function() _plainClient;
+
   @override
-  Future<void> onError(DioException err, ErrorInterceptorHandler handler) async {
-    if (err.response?.statusCode == 401) {
-      final refreshToken = appData.read(kKeyRefreshToken);
-      if (refreshToken != null && refreshToken.toString().isNotEmpty) {
-        try {
-          // Use a clean Dio instance to make the token refresh call to prevent interceptor recursion.
-          final cleanDio = Dio(BaseOptions(
-            baseUrl: url,
-            headers: {
-              NetworkConstants.ACCEPT: NetworkConstants.ACCEPT_TYPE,
-              NetworkConstants.APP_KEY: NetworkConstants.APP_KEY_VALUE,
-            },
-          ));
-          
-          final response = await cleanDio.post(
-            Endpoints.refreshToken(),
-            data: {
-              'refresh_token': refreshToken,
-            },
-          );
+  Future<void> onError(
+    DioException err,
+    ErrorInterceptorHandler handler,
+  ) async {
+    final request = err.requestOptions;
+    final refreshToken = (appData.read(kKeyRefreshToken) ?? '').toString();
 
-          if (response.statusCode == 200 || response.statusCode == 201) {
-            final String newAccessToken = response.data['data']['access_token'] ?? "";
-            final String newRefreshToken = response.data['data']['refresh_token'] ?? "";
-            
-            if (newAccessToken.isNotEmpty) {
-              // 1. Cache the new tokens
-              appData.write(kKeyAccessToken, newAccessToken);
-              if (newRefreshToken.isNotEmpty) {
-                appData.write(kKeyRefreshToken, newRefreshToken);
-              }
-              
-              // 2. Update default Authorization header on the main Dio instance
-              DioSingleton.instance.dio.options.headers[NetworkConstants.AUTHORIZATION] = "Bearer $newAccessToken";
-              
-              // 3. Clone and retry the failed request with the new access token
-              final requestOptions = err.requestOptions;
-              requestOptions.headers[NetworkConstants.AUTHORIZATION] = "Bearer $newAccessToken";
-              
-              final clonedResponse = await DioSingleton.instance.dio.fetch(requestOptions);
-              return handler.resolve(clonedResponse);
-            }
-          }
-        } catch (_) {
-          debugPrint("Failed to refresh session.");
-          appData.remove(kKeyIsLoggedIn);
-          appData.remove(kKeyAccessToken);
-          appData.remove(kKeyRefreshToken);
-        }
-      }
+    // Not signed in (e.g. wrong password on login), the refresh call itself,
+    // or a request already retried: report the original error.
+    if (err.response?.statusCode != 401 ||
+        refreshToken.isEmpty ||
+        request.extra[_retriedKey] == true ||
+        request.path.endsWith(Endpoints.refreshToken())) {
+      return handler.next(err);
     }
-    super.onError(err, handler);
+
+    final storedToken = (appData.read(kKeyAccessToken) ?? '').toString();
+    final sentToken = (request.headers[NetworkConstants.AUTHORIZATION] ?? '')
+        .toString()
+        .replaceFirst('Bearer', '')
+        .trim();
+
+    String? token;
+    if (storedToken.isNotEmpty && storedToken != sentToken) {
+      token = storedToken; // An earlier request in the queue refreshed it.
+    } else {
+      final result = await _refresh(refreshToken);
+      if (result == _RefreshResult.offline) return handler.next(err);
+      if (result == _RefreshResult.rejected) {
+        _onSessionExpired();
+        return handler.next(err);
+      }
+      token = appData.read(kKeyAccessToken).toString();
+    }
+
+    request.headers[NetworkConstants.AUTHORIZATION] = 'Bearer $token';
+    request.extra[_retriedKey] = true;
+    try {
+      // A plain client: retrying through this queued interceptor would wait
+      // on the request currently being handled.
+      handler.resolve(await _plainClient().fetch(request));
+    } on DioException catch (retryError) {
+      handler.next(retryError);
+    }
+  }
+
+  Future<_RefreshResult> _refresh(String refreshToken) async {
+    try {
+      final response = await _plainClient().post(
+        Endpoints.refreshToken(),
+        data: {'refresh_token': refreshToken},
+        options: Options(
+          headers: {
+            NetworkConstants.ACCEPT: NetworkConstants.ACCEPT_TYPE,
+            NetworkConstants.APP_KEY: NetworkConstants.APP_KEY_VALUE,
+          },
+        ),
+      );
+
+      final data = response.data is Map ? response.data['data'] : null;
+      final access = data is Map ? (data['access_token'] ?? '').toString() : '';
+      final refresh = data is Map
+          ? (data['refresh_token'] ?? '').toString()
+          : '';
+      if (access.isEmpty) return _RefreshResult.rejected;
+
+      appData.write(kKeyAccessToken, access);
+      if (refresh.isNotEmpty) appData.write(kKeyRefreshToken, refresh);
+      _updateSharedClientToken(access);
+      return _RefreshResult.refreshed;
+    } on DioException catch (e) {
+      // No reply (offline, timeout): keep the session and let the caller
+      // show its usual connection error.
+      if (e.response == null) return _RefreshResult.offline;
+      return _RefreshResult.rejected;
+    }
   }
 }
 
-Future<Response> postHttp(String path, [dynamic data]) =>
-    DioSingleton.instance.dio.post(path, data: data, cancelToken: DioSingleton.cancelToken);
+enum _RefreshResult { refreshed, rejected, offline }
 
-Future<Response> putHttp(String path, [dynamic data]) =>
-    DioSingleton.instance.dio.put(path, data: data, cancelToken: DioSingleton.cancelToken);
+void _updateSharedClientToken(String accessToken) {
+  try {
+    DioSingleton.instance.dio.options.headers[NetworkConstants.AUTHORIZATION] =
+        'Bearer $accessToken';
+  } on Error {
+    // The shared client is not created yet (e.g. in tests); it reads the
+    // stored token when it is.
+  }
+}
+
+Future<Response> postHttp(String path, [dynamic data]) => DioSingleton
+    .instance
+    .dio
+    .post(path, data: data, cancelToken: DioSingleton.cancelToken);
+
+Future<Response> putHttp(String path, [dynamic data]) => DioSingleton
+    .instance
+    .dio
+    .put(path, data: data, cancelToken: DioSingleton.cancelToken);
 
 Future<Response> getHttp(String path, [dynamic data]) =>
     DioSingleton.instance.dio.get(path, cancelToken: DioSingleton.cancelToken);
 
-Future<Response> deleteHttp(String path, [dynamic data]) =>
-    DioSingleton.instance.dio.delete(path, data: data, cancelToken: DioSingleton.cancelToken);
+Future<Response> deleteHttp(String path, [dynamic data]) => DioSingleton
+    .instance
+    .dio
+    .delete(path, data: data, cancelToken: DioSingleton.cancelToken);

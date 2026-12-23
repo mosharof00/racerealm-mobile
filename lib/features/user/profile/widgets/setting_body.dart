@@ -1,9 +1,9 @@
 // ignore_for_file: deprecated_member_use
 
+import 'package:aarongonzales01/helpers/session.dart';
 import 'package:aarongonzales01/common_widgets/custom_back_button.dart';
 import 'package:aarongonzales01/common_widgets/custom_delete_account_widget.dart';
 import 'package:aarongonzales01/common_widgets/custom_logout_widget.dart';
-import 'package:aarongonzales01/constants/app_constants.dart';
 import 'package:aarongonzales01/features/user/profile/model/personal_information_info_model.dart';
 import 'package:aarongonzales01/features/user/profile/presentation/change_password_screen.dart';
 import 'package:aarongonzales01/features/user/profile/presentation/daily_step_screen.dart';
@@ -13,7 +13,6 @@ import 'package:aarongonzales01/features/user/profile/widgets/setting_item.dart'
 import 'package:aarongonzales01/features/user/profile/widgets/setting_notif_tile.dart';
 import 'package:aarongonzales01/features/user/profile/widgets/setting_trailing_helpers.dart';
 import 'package:aarongonzales01/helpers/all_routes.dart';
-import 'package:aarongonzales01/helpers/di.dart';
 import 'package:aarongonzales01/helpers/navigation_service.dart';
 import 'package:aarongonzales01/networks/api_acess.dart';
 import 'package:flutter/material.dart';
@@ -338,17 +337,10 @@ class SettingBody extends StatelessWidget {
                 barrierDismissible: true,
                 builder: (_) => CustomLogoutWidget(
                   onTap: () async {
-                    final success = await logoutRxObj.logoutRx();
-                    if (success) {
-                      appData.write(kKeyIsLoggedIn, false);
-                      appData.write(kKeyAccessToken, '');
-                      appData.write(kKeyRefreshToken, '');
-                      appData.write(kKeyIsProfileSelected, false);
-                      appData.write(kKeyUserRole, '');
-                      NavigationService.navigateToReplacement(
-                        Routes.loginScreen,
-                      );
-                    }
+                    // Revoke the token on the server when reachable,
+                    // but always sign out on this device.
+                    await logoutRxObj.logoutRx();
+                    Session.end();
                   },
                   subtitle: "Are you sure want to Log Out",
                   title: "Log Out",

@@ -128,6 +128,8 @@ class RouteCreationProvider extends ChangeNotifier {
       final double distanceMeters = _calculateDistance(_currentRoutePoints);
 
       // Prepare route payload
+      // Payload for the saved-routes API, which is not wired up yet.
+      // ignore: unused_local_variable
       final routeData = {
         'userId': userId,
         'name': name,
@@ -147,7 +149,6 @@ class RouteCreationProvider extends ChangeNotifier {
 
       // TODO: Replace with your backend API request (e.g. Dio postHttp to Endpoints)
       await Future.delayed(const Duration(milliseconds: 600));
-      debugPrint('Route saved successfully: $routeData');
 
       clearRoute();
     } finally {

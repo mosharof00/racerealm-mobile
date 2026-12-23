@@ -88,11 +88,6 @@ class _RegisterFormState extends State<RegisterForm> {
           : null;
       final otpToken = registerModelObj?.data?.otpToken ?? "";
 
-      debugPrint('================ REGISTER SUCCESS ================');
-      debugPrint('Email: $email');
-      debugPrint('OTP Token: $otpToken');
-      debugPrint('==================================================');
-
       NavigationService.navigateTo(
         Routes.registerVerifyScreen,
         arguments: {

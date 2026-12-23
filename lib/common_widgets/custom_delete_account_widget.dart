@@ -1,12 +1,9 @@
 // ignore_for_file: deprecated_member_use
 
+import 'package:aarongonzales01/helpers/session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:aarongonzales01/helpers/di.dart';
-import 'package:aarongonzales01/constants/app_constants.dart';
-import 'package:aarongonzales01/helpers/all_routes.dart';
-import 'package:aarongonzales01/helpers/navigation_service.dart';
 import 'package:aarongonzales01/networks/api_acess.dart';
 
 class CustomDeleteAccountWidget extends StatefulWidget {
@@ -99,14 +96,7 @@ class _CustomDeleteAccountWidgetState extends State<CustomDeleteAccountWidget> {
                         final success = await deleteAccountRxObj
                             .deleteAccountRx();
                         if (success) {
-                          appData.write(kKeyIsLoggedIn, false);
-                          appData.write(kKeyAccessToken, '');
-                          appData.write(kKeyRefreshToken, '');
-                          appData.write(kKeyIsProfileSelected, false);
-                          appData.write(kKeyUserRole, '');
-                          NavigationService.navigateToReplacement(
-                            Routes.loginScreen,
-                          );
+                          Session.end();
                           return;
                         }
                       } finally {

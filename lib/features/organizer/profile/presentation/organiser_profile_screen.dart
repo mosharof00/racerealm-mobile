@@ -1,14 +1,13 @@
+import 'package:aarongonzales01/helpers/session.dart';
 import 'dart:io';
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
 import 'package:aarongonzales01/assets_helper/app_icons.dart';
 import 'package:aarongonzales01/assets_helper/app_images.dart';
 import 'package:aarongonzales01/common_widgets/custom_logout_widget.dart';
-import 'package:aarongonzales01/constants/app_constants.dart';
 import 'package:aarongonzales01/features/organizer/profile/widgets/profile_app_bar.dart';
 import 'package:aarongonzales01/features/organizer/profile/widgets/security_settings_dialog.dart';
 import 'package:aarongonzales01/helpers/all_routes.dart';
-import 'package:aarongonzales01/helpers/di.dart';
 import 'package:aarongonzales01/helpers/navigation_service.dart';
 import 'package:aarongonzales01/helpers/ui_helpers.dart';
 import 'package:aarongonzales01/networks/api_acess.dart';
@@ -281,17 +280,10 @@ class _OrganiserProfileScreenState extends State<OrganiserProfileScreen> {
                       barrierDismissible: true,
                       builder: (context) => CustomLogoutWidget(
                         onTap: () async {
-                          final success = await logoutRxObj.logoutRx();
-                          if (success) {
-                            appData.write(kKeyIsLoggedIn, false);
-                            appData.write(kKeyAccessToken, '');
-                            appData.write(kKeyRefreshToken, '');
-                            appData.write(kKeyIsProfileSelected, false);
-                            appData.write(kKeyUserRole, '');
-                            NavigationService.navigateToUntilReplacement(
-                              Routes.loginScreen,
-                            );
-                          }
+                          // Revoke the token on the server when reachable,
+                          // but always sign out on this device.
+                          await logoutRxObj.logoutRx();
+                          Session.end();
                         },
                         subtitle: "Are you sure want to Log Out",
                         title: "Log Out",

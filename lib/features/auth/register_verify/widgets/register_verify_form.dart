@@ -183,14 +183,6 @@ class _RegisterVerifyFormState extends State<RegisterVerifyForm> {
                                   DioSingleton.instance.update(accessToken);
                                 }
 
-                                debugPrint('================ VERIFY OTP SUCCESS ================');
-                                debugPrint('Email: $email');
-                                debugPrint('OTP Token: $otpToken');
-                                debugPrint('OTP Code: $_otpCode');
-                                debugPrint('Access Token: $accessToken');
-                                debugPrint('Refresh Token: $refreshToken');
-                                debugPrint('====================================================');
-
                                 if (!context.mounted) return;
                                 showDialog(
                                   context: context,
