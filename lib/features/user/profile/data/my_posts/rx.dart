@@ -1,5 +1,5 @@
 import 'dart:developer';
-import 'package:aarongonzales01/features/user/profile/model/my_posts_model.dart';
+import 'package:aarongonzales01/features/user/social/model/get_feed_list_model.dart';
 import 'package:aarongonzales01/helpers/toast.dart';
 import 'package:aarongonzales01/networks/rx_base.dart';
 import 'package:flutter/foundation.dart';
@@ -7,7 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:rxdart/rxdart.dart';
 import 'api.dart';
 
-final class MyPostsRx extends RxResponseInt<MyPostsModel> {
+final class MyPostsRx extends RxResponseInt<GetFeedListModel> {
   final api = MyPostsApi.instance;
 
   MyPostsRx({required super.empty, required super.dataFetcher});
@@ -18,7 +18,7 @@ final class MyPostsRx extends RxResponseInt<MyPostsModel> {
   int currentPage = 1;
   bool hasMoreData = true;
 
-  ValueStream<MyPostsModel> get getMyPostsData => dataFetcher.stream;
+  ValueStream<GetFeedListModel> get getMyPostsData => dataFetcher.stream;
 
   Future<void> fetchMyPosts({
     int perPage = 10,

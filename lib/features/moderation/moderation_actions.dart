@@ -2,7 +2,7 @@ import 'package:aarongonzales01/features/moderation/moderation_api.dart';
 import 'package:aarongonzales01/features/moderation/report_sheet.dart';
 import 'package:aarongonzales01/features/user/social/model/get_feed_list_model.dart';
 import 'package:aarongonzales01/helpers/toast.dart';
-import 'package:aarongonzales01/networks/api_acess.dart';
+import 'package:aarongonzales01/features/user/social/social_feeds.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -114,22 +114,6 @@ abstract final class Moderation {
 
   /// Drops matching posts from the loaded participant feeds at once,
   /// without waiting for a reload.
-  static void removeFromFeeds(bool Function(Post post) matches) {
-    for (final subject in [
-      getFeedListRxObj.dataFetcher,
-      getFollowingFeedListRxObj.dataFetcher,
-    ]) {
-      if (!subject.hasValue) continue;
-      final model = subject.value;
-      final posts = model.data?.posts;
-      if (posts == null || !posts.any(matches)) continue;
-      subject.add(
-        model.copyWith(
-          data: model.data!.copyWith(
-            posts: posts.where((post) => !matches(post)).toList(),
-          ),
-        ),
-      );
-    }
-  }
+  static void removeFromFeeds(bool Function(Post post) matches) =>
+      SocialFeeds.remove(matches);
 }

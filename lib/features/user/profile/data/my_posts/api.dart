@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:aarongonzales01/features/user/profile/model/my_posts_model.dart';
+import 'package:aarongonzales01/features/user/social/model/get_feed_list_model.dart';
 import 'package:aarongonzales01/networks/dio/dio.dart';
 import 'package:aarongonzales01/networks/endpoints.dart';
 import 'package:aarongonzales01/networks/exception_handler/data_source.dart';
@@ -10,19 +10,19 @@ final class MyPostsApi {
   MyPostsApi._internal();
   static MyPostsApi get instance => _singleton;
 
-  Future<MyPostsModel> getMyPosts({int? perPage, int? page}) async {
+  Future<GetFeedListModel> getMyPosts({int? perPage, int? page}) async {
     try {
       Response response = await getHttp(Endpoints.myPost(perPage: perPage, page: page));
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = response.data;
-        MyPostsModel model;
+        GetFeedListModel model;
         if (data is Map<String, dynamic>) {
-          model = MyPostsModel.fromJson(data);
+          model = GetFeedListModel.fromJson(data);
         } else if (data is String) {
-          model = MyPostsModel.fromRawJson(data);
+          model = GetFeedListModel.fromRawJson(data);
         } else {
-          model = MyPostsModel.fromJson(json.decode(json.encode(data)));
+          model = GetFeedListModel.fromJson(json.decode(json.encode(data)));
         }
         return model;
       } else {

@@ -13,8 +13,6 @@ import 'package:aarongonzales01/features/user/achivement/model/certificates_mode
 import 'package:aarongonzales01/features/user/activity_summary/data/rx_activity_summary/rx.dart';
 import 'package:aarongonzales01/features/user/activity_summary/model/activity_summary_model.dart';
 import 'package:aarongonzales01/features/user/profile/data/my_posts/rx.dart';
-import 'package:aarongonzales01/features/user/profile/model/my_posts_model.dart';
-import 'package:aarongonzales01/features/user/profile/data/rx_my_post_delete/rx.dart';
 import 'package:aarongonzales01/features/user/shop/data/rx_shop_categories/rx.dart';
 import 'package:aarongonzales01/features/user/shop/model/shop_categories_model.dart';
 import 'package:aarongonzales01/features/user/shop/data/rx_product_list/rx.dart';
@@ -551,14 +549,8 @@ CertificatesRx certificatesRxObj = CertificatesRx(
 
 // ------------- My Posts Api Access -----------------//
 MyPostsRx myPostsRxObj = MyPostsRx(
-  empty: MyPostsModel(),
-  dataFetcher: BehaviorSubject<MyPostsModel>(),
-);
-
-// ------------- My Post Delete Api Access -----------------//
-MyPostDeleteRx myPostDeleteRxObj = MyPostDeleteRx(
-  empty: const {},
-  dataFetcher: BehaviorSubject<Map<String, dynamic>>(),
+  empty: GetFeedListModel(),
+  dataFetcher: BehaviorSubject<GetFeedListModel>(),
 );
 
 // ------------- Race Status Api Access -----------------//

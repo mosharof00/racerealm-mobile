@@ -6,18 +6,26 @@ import 'package:flutter_svg/svg.dart';
 import 'package:get/get.dart';
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
-import 'package:aarongonzales01/features/user/note_details/presentation/note_details_screen.dart';
 import 'package:aarongonzales01/features/user/social/model/get_feed_list_model.dart';
-import 'package:aarongonzales01/features/user/social/model/social_post_model.dart';
+import 'package:aarongonzales01/features/moderation/moderation_api.dart';
+import 'package:aarongonzales01/features/user/social/data/social_api.dart';
+import 'package:aarongonzales01/features/user/social/presentation/post_details_screen.dart';
+import 'package:aarongonzales01/features/user/social/social_feeds.dart';
+import 'package:aarongonzales01/features/user/social_media_add_post/presentation/social_media_post_screen.dart';
+import 'package:aarongonzales01/helpers/toast.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:aarongonzales01/features/moderation/moderation_actions.dart';
 import 'package:aarongonzales01/helpers/url_lunch.dart';
-import 'package:aarongonzales01/networks/api_acess.dart';
 
 class SocialPostCard extends StatefulWidget {
   final Post post;
   final bool isFollowingTab;
   final bool isMyPost;
   final VoidCallback? onDelete;
+  final ValueChanged<Post>? onEdited;
+
+  /// False on the post's own details screen, where the comments are shown.
+  final bool openDetailsOnComment;
 
   const SocialPostCard({
     super.key,
@@ -25,6 +33,8 @@ class SocialPostCard extends StatefulWidget {
     this.isFollowingTab = false,
     this.isMyPost = false,
     this.onDelete,
+    this.onEdited,
+    this.openDetailsOnComment = true,
   });
 
   @override
@@ -33,13 +43,138 @@ class SocialPostCard extends StatefulWidget {
 
 class _SocialPostCardState extends State<SocialPostCard> {
   late bool _isLiked;
+  late int _likesCount;
   late bool _isFollowing;
+  bool _liking = false;
+  bool _following = false;
 
   @override
   void initState() {
     super.initState();
+    _syncFromPost();
+  }
+
+  @override
+  void didUpdateWidget(SocialPostCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.post != widget.post) _syncFromPost();
+  }
+
+  void _syncFromPost() {
     _isLiked = widget.post.isLiked ?? false;
+    _likesCount = widget.post.likesCount ?? 0;
     _isFollowing = widget.post.postCreator?.isFollowing ?? false;
+  }
+
+  Future<void> _toggleLike() async {
+    final slug = widget.post.slug;
+    if (slug == null || _liking) return;
+    final wasLiked = _isLiked;
+    final oldCount = _likesCount;
+    setState(() {
+      _liking = true;
+      _isLiked = !wasLiked;
+      _likesCount = oldCount + (wasLiked ? -1 : 1);
+    });
+    try {
+      final (liked, count) = await SocialApi.instance.toggleLike(slug);
+      if (!mounted) return;
+      setState(() {
+        _isLiked = liked;
+        _likesCount = count;
+      });
+      SocialFeeds.change(
+        slug,
+        (post) => post.copyWith(isLiked: liked, likesCount: count),
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isLiked = wasLiked;
+          _likesCount = oldCount;
+        });
+      }
+      ToastUtil.showShortToast('Could not update the like. Try again.');
+    } finally {
+      if (mounted) setState(() => _liking = false);
+    }
+  }
+
+  Future<void> _toggleFollow() async {
+    final username = widget.post.postCreator?.slug;
+    if (username == null || _following) return;
+    final was = _isFollowing;
+    setState(() {
+      _following = true;
+      _isFollowing = !was;
+    });
+    try {
+      final following = await SocialApi.instance.toggleFollow(username);
+      if (mounted) setState(() => _isFollowing = following);
+    } catch (error) {
+      if (mounted) setState(() => _isFollowing = was);
+      ToastUtil.showShortToast(
+        moderationErrorMessage(error, 'Could not update follow. Try again.'),
+      );
+    } finally {
+      if (mounted) setState(() => _following = false);
+    }
+  }
+
+  Future<void> _delete() async {
+    final slug = widget.post.slug;
+    if (slug == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF101B20),
+        title: const Text(
+          'Delete this post?',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+        ),
+        content: const Text(
+          'It is removed for everyone, with its likes and comments.',
+          style: TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.redAccent)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await SocialApi.instance.deletePost(slug);
+      SocialFeeds.remove((post) => post.slug == slug);
+      widget.onDelete?.call();
+      ToastUtil.showShortToast('Post deleted.');
+    } catch (error) {
+      ToastUtil.showShortToast(
+        moderationErrorMessage(error, 'Could not delete the post.'),
+      );
+    }
+  }
+
+  void _share() {
+    final link = widget.post.shareLink;
+    if (link == null || link.isEmpty) return;
+    final caption = (widget.post.caption ?? '').trim();
+    final teaser = caption.length > 120
+        ? '${caption.substring(0, 120)}…'
+        : caption;
+    Share.share(teaser.isEmpty ? link : '$teaser\n$link');
+  }
+
+  void _openDetails() {
+    if (widget.openDetailsOnComment) {
+      Get.to(() => PostDetailsScreen(post: widget.post));
+    }
   }
 
   @override
@@ -85,19 +220,10 @@ class _SocialPostCardState extends State<SocialPostCard> {
                         ),
                       ],
                     ),
-                    if (widget.post.postCreator?.isClub != true) ...[
+                    if (widget.post.postCreator?.isClub != true && !_isMine) ...[
                       SizedBox(width: 8.w),
                       TextButton(
-                        onPressed: () {
-                          setState(() {
-                            _isFollowing = !_isFollowing;
-                          });
-                          if (widget.post.postCreator?.slug != null) {
-                            followUserRxObj.followUser(
-                              widget.post.postCreator!.slug!,
-                            );
-                          }
-                        },
+                        onPressed: _following ? null : _toggleFollow,
                         child: Text(
                           _isFollowing ? 'Following' : 'Follow',
                           style: TextFontStyle.textStyle14InterW400.copyWith(
@@ -125,33 +251,12 @@ class _SocialPostCardState extends State<SocialPostCard> {
                           '',
                     );
                   } else if (value == 'Delete') {
-                    if (slug != null && slug.isNotEmpty) {
-                      showDialog(
-                        context: context,
-                        barrierDismissible: false,
-                        builder: (ctx) => const PopScope(
-                          canPop: false,
-                          child: Center(
-                            child: CircularProgressIndicator(
-                              color: AppColor.c2196F3,
-                            ),
-                          ),
-                        ),
-                      );
-
-                      final success =
-                          await myPostDeleteRxObj.deleteMyPostRx(slug);
-
-                      if (context.mounted) {
-                        Navigator.of(context, rootNavigator: true).pop();
-                      }
-
-                      if (success) {
-                        widget.onDelete?.call();
-                        myPostsRxObj.fetchMyPosts(perPage: 10);
-                        getFeedListRxObj.fetchFeedList(perPage: 10);
-                      }
-                    }
+                    await _delete();
+                  } else if (value == 'Edit') {
+                    final updated = await Get.to<Post>(
+                      () => SocialMediaPostScreen(editing: widget.post),
+                    );
+                    if (updated != null) widget.onEdited?.call(updated);
                   }
                 },
                 color: const Color(0xFF1A2540),
@@ -252,11 +357,9 @@ class _SocialPostCardState extends State<SocialPostCard> {
           Row(
             children: [
               GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _isLiked = !_isLiked;
-                  });
-                },
+                key: ValueKey('like-${widget.post.slug}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: _toggleLike,
                 child: SvgPicture.asset(
                   _isLiked
                       ? 'assets/icons/love_with_color.svg'
@@ -267,28 +370,16 @@ class _SocialPostCardState extends State<SocialPostCard> {
               ),
               SizedBox(width: 6.w),
               Text(
-                '${(widget.post.likesCount ?? 0) + (_isLiked ? 1 : 0)}',
+                '$_likesCount',
                 style: TextFontStyle.textStyle14InterW400.copyWith(
                   color: Colors.white.withValues(alpha: 0.7),
                 ),
               ),
               SizedBox(width: 24.w),
               GestureDetector(
-                onTap: () {
-                  // Map Post to SocialPostModel for details screen
-                  final mappedPost = SocialPostModel(
-                    id: widget.post.slug ?? "",
-                    userName: widget.post.postCreator?.name ?? "",
-                    userAvatar: widget.post.postCreator?.avatar ?? "",
-                    timeAgo: widget.post.createdAt ?? "",
-                    content: widget.post.caption ?? "",
-                    likes: (widget.post.likesCount ?? 0) + (_isLiked ? 1 : 0),
-                    comments: widget.post.commentsCount ?? 0,
-                    images: widget.post.images ?? [],
-                    tags: const [],
-                  );
-                  Get.to(() => NoteDetailsScreen(post: mappedPost));
-                },
+                key: ValueKey('comments-${widget.post.slug}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: _openDetails,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.center,
@@ -310,9 +401,7 @@ class _SocialPostCardState extends State<SocialPostCard> {
               ),
               const Spacer(),
               GestureDetector(
-                onTap: () {
-                  // Handle share
-                },
+                onTap: _share,
                 child: SvgPicture.asset(
                   'assets/icons/share.svg',
                   height: 20.h,

@@ -147,6 +147,11 @@ final class Endpoints {
   static String deleteSocialFeed(String postSlug) => "/v1/posts/$postSlug";
   static String likeSocialFeed(String postSlug) => "/v1/posts/$postSlug/like";
   static String allComments(String postSlug) => "/v1/posts/$postSlug/comments";
+  static String updateSocialPost(String postSlug) => "/v1/posts/$postSlug";
+  static String likeComment(int commentId) =>
+      "/v1/posts/comments/$commentId/like";
+  static String deleteComment(int commentId) =>
+      "/v1/posts/comments/$commentId";
   static String acceptJoinRequest(String clubSlug, String username) =>
       "/v1/clubs/$clubSlug/join-requests/$username/accept";
   static String rejectJoinRequest(String clubSlug, String username) =>
@@ -326,7 +331,7 @@ final class Endpoints {
   // my post
   static String myPost({int? perPage, int? page}) {
     String endpoint = "/v1/posts";
-    final List<String> params = [];
+    final List<String> params = ["scope=my_feed"];
     if (perPage != null) params.add("per_page=$perPage");
     if (page != null) params.add("page=$page");
     if (params.isNotEmpty) {
@@ -335,8 +340,6 @@ final class Endpoints {
     return endpoint;
   }
 
-  // my post delete
-  static String myPostDelete(String slug) => "/v1/posts/$slug";
 
   static String makeWishList(String slug) => "/v1/wishlist/$slug";
 

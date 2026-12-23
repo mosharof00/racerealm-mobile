@@ -4,6 +4,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
+import 'package:aarongonzales01/common_widgets/profile_avatar.dart';
 import 'package:aarongonzales01/features/user/social_media_add_post/presentation/social_media_post_screen.dart';
 import 'package:aarongonzales01/networks/api_acess.dart';
 import '../widgets/social_post_list.dart';
@@ -24,6 +25,9 @@ class _SocialScreenState extends State<SocialScreen> {
   void initState() {
     super.initState();
     getFeedListRxObj.fetchFeedList(perPage: 10);
+    if (!getUserInfoRxObj.dataFetcher.hasValue) {
+      getUserInfoRxObj.fetchUserInfo();
+    }
     _scrollController.addListener(_onScroll);
   }
 
@@ -42,6 +46,8 @@ class _SocialScreenState extends State<SocialScreen> {
         getFollowingFeedListRxObj.fetchFollowingFeedList(
           isLoadMoreAction: true,
         );
+      } else if (_selectedTab == 3) {
+        myPostsRxObj.fetchMyPosts(isLoadMoreAction: true);
       }
     }
   }
@@ -81,15 +87,11 @@ class _SocialScreenState extends State<SocialScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Container(
-                            width: 36.w,
-                            height: 36.w,
-                            decoration: const BoxDecoration(
-                              shape: BoxShape.circle,
-                              image: DecorationImage(
-                                image: AssetImage('assets/images/profile.png'),
-                                fit: BoxFit.cover,
-                              ),
+                          StreamBuilder(
+                            stream: getUserInfoRxObj.getUserInfoData,
+                            builder: (context, snapshot) => ProfileAvatar(
+                              imageUrl: snapshot.data?.data?.user?.avatar,
+                              radius: 18,
                             ),
                           ),
                           Text(
@@ -124,6 +126,8 @@ class _SocialScreenState extends State<SocialScreen> {
                                     .fetchFollowingFeedList();
                               } else if (index == 2) {
                                 getClubListRxObj.fetchClubList();
+                              } else if (index == 3) {
+                                myPostsRxObj.fetchMyPosts(perPage: 10);
                               }
                             },
                             child: AnimatedContainer(
@@ -175,8 +179,14 @@ class _SocialScreenState extends State<SocialScreen> {
                   bottom: 110.h,
                   right: 16.w,
                   child: GestureDetector(
-                    onTap: () {
-                      Get.to(() => const SocialMediaPostScreen());
+                    onTap: () async {
+                      final posted = await Get.to(
+                        () => const SocialMediaPostScreen(),
+                      );
+                      if (posted != null && mounted) {
+                        setState(() => _selectedTab = 3);
+                        myPostsRxObj.fetchMyPosts(perPage: 10);
+                      }
                     },
                     child: Container(
                       padding: EdgeInsets.symmetric(

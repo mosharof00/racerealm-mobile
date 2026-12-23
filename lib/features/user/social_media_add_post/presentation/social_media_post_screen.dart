@@ -1,36 +1,157 @@
 import 'dart:io';
-import 'package:image_picker/image_picker.dart';
+
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
 import 'package:aarongonzales01/common_widgets/custom_back_button.dart';
+import 'package:aarongonzales01/common_widgets/profile_avatar.dart';
+import 'package:aarongonzales01/features/moderation/moderation_api.dart';
+import 'package:aarongonzales01/features/user/social/data/social_api.dart';
+import 'package:aarongonzales01/features/user/social/model/get_feed_list_model.dart';
+import 'package:aarongonzales01/features/user/social/social_feeds.dart';
+import 'package:aarongonzales01/helpers/toast.dart';
+import 'package:aarongonzales01/networks/api_acess.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
+import 'package:image_picker/image_picker.dart';
 
+/// Most photos one post can carry.
+const maxPostPhotos = 10;
+
+/// Builds a caption from the screen's two fields: the title on the first
+/// line, then the text. Feeds show the first line as the title.
+String composeCaption(String title, String body) {
+  final t = title.trim();
+  final b = body.trim();
+  if (t.isEmpty) return b;
+  if (b.isEmpty) return t;
+  return '$t\n$b';
+}
+
+/// Splits a caption back into title and text for editing.
+(String, String) splitCaption(String caption) {
+  final index = caption.indexOf('\n');
+  if (index < 0) return ('', caption.trim());
+  return (caption.substring(0, index).trim(), caption.substring(index).trim());
+}
+
+/// Creates a post, or edits the text of [editing].
 class SocialMediaPostScreen extends StatefulWidget {
-  const SocialMediaPostScreen({super.key});
+  const SocialMediaPostScreen({super.key, this.editing});
+
+  final Post? editing;
 
   @override
   State<SocialMediaPostScreen> createState() => _SocialMediaPostScreenState();
 }
 
 class _SocialMediaPostScreenState extends State<SocialMediaPostScreen> {
-  final TextEditingController _titleController = TextEditingController();
-  final TextEditingController _descriptionController = TextEditingController();
+  final _titleController = TextEditingController();
+  final _descriptionController = TextEditingController();
+  final _picker = ImagePicker();
+  final List<String> _photos = [];
+  bool _posting = false;
 
-  // Dummy images to match the design screenshot
-  final List<String> _selectedImages = [
-    'assets/images/post1.png',
-    'assets/images/post2.png',
-    'assets/images/post6.png',
-  ];
+  bool get _isEditing => widget.editing != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final editing = widget.editing;
+    if (editing != null) {
+      final (title, body) = splitCaption(editing.caption ?? '');
+      _titleController.text = title;
+      _descriptionController.text = body;
+    }
+    if (!getUserInfoRxObj.dataFetcher.hasValue) {
+      getUserInfoRxObj.fetchUserInfo();
+    }
+  }
 
   @override
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
     super.dispose();
+  }
+
+  String get _caption =>
+      composeCaption(_titleController.text, _descriptionController.text);
+
+  bool get _canPost =>
+      !_posting &&
+      (_caption.isNotEmpty ||
+          _photos.isNotEmpty ||
+          (_isEditing && (widget.editing!.images?.isNotEmpty ?? false)));
+
+  Future<void> _pick(ImageSource source) async {
+    final room = maxPostPhotos - _photos.length;
+    if (room <= 0) {
+      ToastUtil.showShortToast('A post can have up to $maxPostPhotos photos.');
+      return;
+    }
+    try {
+      final picked = source == ImageSource.camera
+          ? [
+              ?await _picker.pickImage(
+                source: source,
+                maxWidth: 2048,
+                imageQuality: 85,
+              ),
+            ]
+          : await _picker.pickMultiImage(maxWidth: 2048, imageQuality: 85);
+      if (!mounted || picked.isEmpty) return;
+      setState(() {
+        _photos.addAll(picked.take(room).map((file) => file.path));
+      });
+      if (picked.length > room) {
+        ToastUtil.showShortToast(
+          'A post can have up to $maxPostPhotos photos.',
+        );
+      }
+    } catch (_) {
+      ToastUtil.showShortToast(
+        source == ImageSource.camera
+            ? 'The camera is not available. Check the app\'s camera permission.'
+            : 'Could not open your photos. Check the app\'s photo permission.',
+      );
+    }
+  }
+
+  Future<void> _submit() async {
+    FocusScope.of(context).unfocus();
+    setState(() => _posting = true);
+    try {
+      final Post post;
+      if (_isEditing) {
+        post = await SocialApi.instance.updateCaption(
+          widget.editing!.slug!,
+          _caption,
+        );
+        SocialFeeds.replace(post);
+        ToastUtil.showShortToast('Post updated.');
+      } else {
+        post = await SocialApi.instance.createPost(
+          caption: _caption,
+          imagePaths: _photos,
+        );
+        SocialFeeds.addMine(post);
+        ToastUtil.showShortToast('Posted.');
+      }
+      Get.back(result: post);
+    } catch (error) {
+      if (mounted) setState(() => _posting = false);
+      ToastUtil.showShortToast(
+        moderationErrorMessage(
+          error,
+          _isEditing
+              ? 'Could not save your changes. Try again.'
+              : 'Could not publish your post. Try again.',
+        ),
+      );
+    }
   }
 
   @override
@@ -75,6 +196,7 @@ class _SocialMediaPostScreenState extends State<SocialMediaPostScreen> {
                           controller: _titleController,
                           hintText: 'type your title...',
                           maxLines: 1,
+                          maxLength: 120,
                         ),
                         SizedBox(height: 24.h),
                         _buildInputLabel('Description'),
@@ -83,11 +205,13 @@ class _SocialMediaPostScreenState extends State<SocialMediaPostScreen> {
                           controller: _descriptionController,
                           hintText: 'type your content...',
                           maxLines: 6,
-                          height: 150.h,
+                          maxLength: 4800,
                         ),
                         SizedBox(height: 24.h),
-                        if (_selectedImages.isNotEmpty)
-                          _buildImagePreviewGallery(),
+                        if (_photos.isNotEmpty) _buildPhotoPreview(),
+                        if (_isEditing &&
+                            (widget.editing!.images?.isNotEmpty ?? false))
+                          _buildExistingPhotos(),
                       ],
                     ),
                   ),
@@ -109,10 +233,10 @@ class _SocialMediaPostScreenState extends State<SocialMediaPostScreen> {
         children: [
           Align(
             alignment: Alignment.centerLeft,
-            child: CustomBackButton(onTap: () => Get.back()),
+            child: CustomBackButton(onTap: _posting ? () {} : null),
           ),
           Text(
-            'Create post',
+            _isEditing ? 'Edit post' : 'Create post',
             style: TextFontStyle.textStyle16InterW600.copyWith(
               color: Colors.white,
               fontSize: 18.sp,
@@ -124,67 +248,48 @@ class _SocialMediaPostScreenState extends State<SocialMediaPostScreen> {
   }
 
   Widget _buildUserRow() {
-    return Row(
-      children: [
-        Container(
-          width: 48.w,
-          height: 48.w,
-          decoration: const BoxDecoration(
-            shape: BoxShape.circle,
-            image: DecorationImage(
-              image: AssetImage('assets/images/profile.png'),
-              fit: BoxFit.cover,
+    return StreamBuilder(
+      stream: getUserInfoRxObj.getUserInfoData,
+      builder: (context, snapshot) {
+        final user = snapshot.data?.data?.user;
+        final name = (user?.firstName ?? '').trim();
+        return Row(
+          children: [
+            ProfileAvatar(imageUrl: user?.avatar, radius: 24),
+            SizedBox(width: 12.w),
+            Expanded(
+              child: Text(
+                name.isNotEmpty ? name : (user?.username ?? ''),
+                overflow: TextOverflow.ellipsis,
+                style: TextFontStyle.textStyle16InterW600.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
-          ),
-        ),
-        SizedBox(width: 12.w),
-        Text(
-          'Ayana Mera',
-          style: TextFontStyle.textStyle16InterW600.copyWith(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const Spacer(),
-        GestureDetector(
-          onTap: () async {
-            try {
-              final ImagePicker picker = ImagePicker();
-              final XFile? image = await picker.pickImage(source: ImageSource.camera);
-              if (image != null) {
-                setState(() {
-                  _selectedImages.add(image.path);
-                });
-              }
-            } catch (e) {
-              debugPrint('Error picking image from camera: $e');
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Camera not available or permission denied.')),
-                );
-              }
-            }
-          },
-          child: Icon(
-            Icons.camera_alt_outlined,
-            color: Colors.white,
-            size: 28.sp,
-          ),
-        ),
-        SizedBox(width: 16.w),
-        GestureDetector(
-          onTap: () async {
-            final ImagePicker picker = ImagePicker();
-            final XFile? image = await picker.pickImage(source: ImageSource.gallery);
-            if (image != null) {
-              setState(() {
-                _selectedImages.add(image.path);
-              });
-            }
-          },
-          child: Icon(Icons.image_outlined, color: Colors.white, size: 28.sp),
-        ),
-      ],
+            if (!_isEditing) ...[
+              IconButton(
+                tooltip: 'Take a photo',
+                onPressed: _posting ? null : () => _pick(ImageSource.camera),
+                icon: Icon(
+                  Icons.camera_alt_outlined,
+                  color: Colors.white,
+                  size: 28.sp,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Add photos',
+                onPressed: _posting ? null : () => _pick(ImageSource.gallery),
+                icon: Icon(
+                  Icons.image_outlined,
+                  color: Colors.white,
+                  size: 28.sp,
+                ),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 
@@ -202,23 +307,28 @@ class _SocialMediaPostScreenState extends State<SocialMediaPostScreen> {
     required TextEditingController controller,
     String? hintText,
     int maxLines = 1,
-    double? height,
+    int? maxLength,
   }) {
     return Container(
-      height: height,
       decoration: BoxDecoration(
-        color: const Color(0xFF2C3545), // Dark grey input background
+        color: const Color(0xFF2C3545),
         borderRadius: BorderRadius.circular(12.r),
       ),
       child: TextField(
         controller: controller,
+        enabled: !_posting,
         maxLines: maxLines,
+        minLines: maxLines > 1 ? 4 : 1,
+        maxLength: maxLength,
+        textCapitalization: TextCapitalization.sentences,
+        onChanged: (_) => setState(() {}),
         style: TextFontStyle.textStyle14InterW400.copyWith(color: Colors.white),
         decoration: InputDecoration(
           hintText: hintText,
           hintStyle: TextFontStyle.textStyle14InterW400.copyWith(
             color: Colors.white.withValues(alpha: 0.4),
           ),
+          counterText: '',
           border: InputBorder.none,
           contentPadding: EdgeInsets.symmetric(
             horizontal: 16.w,
@@ -229,46 +339,38 @@ class _SocialMediaPostScreenState extends State<SocialMediaPostScreen> {
     );
   }
 
-  Widget _buildImagePreviewGallery() {
+  Widget _buildPhotoPreview() {
     return SizedBox(
       height: 120.h,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
-        itemCount: _selectedImages.length,
+        itemCount: _photos.length,
         itemBuilder: (context, index) {
           return Container(
             width: 100.w,
             margin: EdgeInsets.only(right: 12.w),
             child: Stack(
               children: [
-                Container(
-                  width: double.infinity,
-                  height: double.infinity,
-                  decoration: BoxDecoration(
+                Positioned.fill(
+                  child: ClipRRect(
                     borderRadius: BorderRadius.circular(12.r),
-                    image: DecorationImage(
-                      image: _selectedImages[index].startsWith('assets/')
-                          ? AssetImage(_selectedImages[index]) as ImageProvider
-                          : FileImage(File(_selectedImages[index])),
-                      fit: BoxFit.cover,
-                      onError: (exception, stackTrace) {},
-                    ),
+                    child: Image.file(File(_photos[index]), fit: BoxFit.cover),
                   ),
                 ),
                 Positioned(
-                  top: 6.h,
-                  right: 6.w,
-                  child: GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        _selectedImages.removeAt(index);
-                      });
-                    },
-                    child: Icon(
-                      Icons.close,
-                      color: Colors.redAccent,
-                      size: 20.sp,
+                  top: 2.h,
+                  right: 2.w,
+                  child: IconButton(
+                    tooltip: 'Remove photo',
+                    onPressed: _posting
+                        ? null
+                        : () => setState(() => _photos.removeAt(index)),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.black54,
+                      minimumSize: Size(28.w, 28.w),
+                      padding: EdgeInsets.zero,
                     ),
+                    icon: Icon(Icons.close, color: Colors.white, size: 16.sp),
                   ),
                 ),
               ],
@@ -279,29 +381,79 @@ class _SocialMediaPostScreenState extends State<SocialMediaPostScreen> {
     );
   }
 
+  /// Photos already on the post being edited; only the text can change.
+  Widget _buildExistingPhotos() {
+    final images = widget.editing!.images!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: 100.h,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              for (final url in images)
+                Padding(
+                  padding: EdgeInsets.only(right: 12.w),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12.r),
+                    child: CachedNetworkImage(
+                      imageUrl: url,
+                      width: 100.w,
+                      height: 100.h,
+                      fit: BoxFit.cover,
+                      errorWidget: (_, _, _) => Container(
+                        width: 100.w,
+                        color: const Color(0xFF2C3545),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        SizedBox(height: 8.h),
+        Text(
+          'Photos can\'t be changed after posting.',
+          style: TextFontStyle.textStyle14InterW400.copyWith(
+            color: Colors.white.withValues(alpha: 0.5),
+            fontSize: 12.sp,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildSubmitButton() {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
       child: ElevatedButton(
-        onPressed: () {
-          // Handle post submission
-          Get.back();
-        },
+        onPressed: _canPost ? _submit : null,
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColor.c2196F3,
+          disabledBackgroundColor: AppColor.c2196F3.withValues(alpha: 0.35),
           minimumSize: Size(double.infinity, 56.h),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(30.r),
           ),
           elevation: 0,
         ),
-        child: Text(
-          'Post',
-          style: TextFontStyle.textStyle16InterW600.copyWith(
-            color: Colors.white,
-            fontSize: 18.sp,
-          ),
-        ),
+        child: _posting
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  color: Colors.white,
+                  strokeWidth: 2,
+                ),
+              )
+            : Text(
+                _isEditing ? 'Save' : 'Post',
+                style: TextFontStyle.textStyle16InterW600.copyWith(
+                  color: Colors.white,
+                  fontSize: 18.sp,
+                ),
+              ),
       ),
     );
   }

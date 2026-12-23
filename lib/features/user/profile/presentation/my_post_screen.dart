@@ -3,8 +3,6 @@
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
 import 'package:aarongonzales01/common_widgets/custom_back_button.dart';
-import 'package:aarongonzales01/features/user/profile/model/my_posts_model.dart'
-    as my_post;
 import 'package:aarongonzales01/features/user/social/model/get_feed_list_model.dart'
     as feed;
 import 'package:aarongonzales01/features/user/social/widgets/social_post_card.dart';
@@ -43,43 +41,6 @@ class _MyPostScreenState extends State<MyPostScreen> {
         _scrollController.position.maxScrollExtent - 200) {
       myPostsRxObj.fetchMyPosts(isLoadMoreAction: true);
     }
-  }
-
-  feed.Post _mapToFeedPost(my_post.Post post) {
-    String? formattedDate;
-    if (post.createdAt != null) {
-      formattedDate =
-          my_post.createdAtValues.reverse[post.createdAt] ??
-          post.createdAt.toString();
-    }
-
-    String? creatorName;
-    if (post.postCreator?.name != null) {
-      creatorName =
-          my_post.nameValues.reverse[post.postCreator!.name] ??
-          post.postCreator!.name.toString();
-    }
-
-    return feed.Post(
-      slug: post.slug,
-      caption: post.caption,
-      images: post.images,
-      videos: post.videos,
-      likesCount: post.likesCount,
-      commentsCount: post.commentsCount,
-      isLiked: post.isLiked,
-      shareLink: post.shareLink,
-      createdAt: formattedDate,
-      postCreator: post.postCreator != null
-          ? feed.PostCreator(
-              slug: post.postCreator!.slug,
-              name: creatorName,
-              avatar: post.postCreator!.avatar,
-              isClub: post.postCreator!.isClub,
-              isFollowing: post.postCreator!.isFollowing,
-            )
-          : null,
-    );
   }
 
   @override
@@ -134,7 +95,7 @@ class _MyPostScreenState extends State<MyPostScreen> {
                     child: ValueListenableBuilder<bool>(
                       valueListenable: myPostsRxObj.isLoading,
                       builder: (context, isLoading, _) {
-                        return StreamBuilder<my_post.MyPostsModel>(
+                        return StreamBuilder<feed.GetFeedListModel>(
                           stream: myPostsRxObj.getMyPostsData,
                           builder: (context, snapshot) {
                             if (isLoading && !snapshot.hasData) {
@@ -228,11 +189,8 @@ class _MyPostScreenState extends State<MyPostScreen> {
                                     );
                                   }
 
-                                  final post = posts[index];
-                                  final mappedPost = _mapToFeedPost(post);
-
                                   return SocialPostCard(
-                                    post: mappedPost,
+                                    post: posts[index],
                                     isFollowingTab: false,
                                     isMyPost: true,
                                   );
