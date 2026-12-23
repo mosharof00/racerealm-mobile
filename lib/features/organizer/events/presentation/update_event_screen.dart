@@ -1,6 +1,7 @@
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
 import 'package:aarongonzales01/features/organizer/community/widgets/banner_section_part.dart';
+import 'package:aarongonzales01/features/organizer/events/event_form_values.dart';
 import 'package:aarongonzales01/features/organizer/events/widgets/attendee_information_part.dart';
 import 'package:aarongonzales01/features/organizer/events/widgets/basic_info_part.dart';
 import 'package:aarongonzales01/features/organizer/events/widgets/date_time_part.dart';
@@ -10,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:dio/dio.dart';
+import 'package:aarongonzales01/helpers/toast.dart';
 import 'package:aarongonzales01/networks/api_acess.dart';
 import 'package:aarongonzales01/features/organizer/events/model/event_details_model.dart';
 
@@ -37,7 +39,9 @@ class _UpdateEventScreenState extends State<UpdateEventScreen> {
   final _titleController = TextEditingController();
   final _locationController = TextEditingController();
   final _descriptionController = TextEditingController();
-  final _locationMapController = TextEditingController();
+  final _pin = ValueNotifier<EventPin?>(null);
+  final _distanceController = TextEditingController();
+  final _accessCodeController = TextEditingController();
 
   // Ticketing Controllers
   final _ticketNameController = TextEditingController();
@@ -54,7 +58,7 @@ class _UpdateEventScreenState extends State<UpdateEventScreen> {
   bool isPaid = true;
   bool ticketAccessibilityOpen = true;
   bool free = false;
-  bool accessCode = true;
+  bool accessCode = false;
   bool _autoAssignRaceBib = true;
   String _visibility = 'Public';
   XFile? _profileImage;
@@ -77,7 +81,8 @@ class _UpdateEventScreenState extends State<UpdateEventScreen> {
     _titleController.text = _eventData!.title ?? '';
     _locationController.text = _eventData!.locationName ?? '';
     _descriptionController.text = _eventData!.description ?? '';
-    _locationMapController.text = _eventData!.locationName ?? '';
+    _pin.value = EventPin.tryParse(_eventData!.latitude, _eventData!.longitude);
+    _distanceController.text = metersToKm(_eventData!.distanceMeters);
     _autoAssignRaceBib = _eventData!.autoAssignRaceBib ?? true;
 
     final visibilityStr = _eventData!.visibility ?? 'Public';
@@ -96,6 +101,7 @@ class _UpdateEventScreenState extends State<UpdateEventScreen> {
       free = ticket.isFree ?? false;
       ticketAccessibilityOpen = ticket.isAccessOpen ?? true;
       accessCode = ticket.accessCodeEnabled ?? false;
+      _accessCodeController.text = ticket.accessCode ?? '';
     }
 
     if (_eventData!.startDate != null) {
@@ -103,7 +109,59 @@ class _UpdateEventScreenState extends State<UpdateEventScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    _pin.dispose();
+    _distanceController.dispose();
+    _accessCodeController.dispose();
+    super.dispose();
+  }
+
+  /// The first problem on the form and the step it is on, or null.
+  (String, int)? _formProblem({required int upToStep}) {
+    final basics = eventFormProblem(
+      title: _titleController.text,
+      distanceKm: _distanceController.text,
+      accessCodeOn: false,
+      accessCode: '',
+    );
+    if (basics != null) return (basics, 0);
+    if (upToStep < 1) return null;
+    final ticket = eventFormProblem(
+      title: 'ok',
+      distanceKm: '',
+      accessCodeOn: accessCode,
+      accessCode: _accessCodeController.text,
+    );
+    if (ticket != null) return (ticket, 1);
+    if (upToStep < 3) return null;
+    final schedule = _dateTimeKey.currentState;
+    if (schedule == null) return null;
+    if (schedule.dateController.text.trim().isEmpty) {
+      return ('Pick the event date.', 3);
+    }
+    if (schedule.timeSlots.isEmpty ||
+        schedule.timeSlots.first['start']!.text.trim().isEmpty) {
+      return ('Set a start time.', 3);
+    }
+    return null;
+  }
+
+  /// Shows [problem] and opens the step it is on.
+  void _showProblem((String, int) problem) {
+    ToastUtil.showShortToast(problem.$1);
+    if (_currentIndex != problem.$2) {
+      setState(() => _currentIndex = problem.$2);
+      _pageController.jumpToPage(problem.$2);
+    }
+  }
+
   void _nextPage() {
+    final problem = _formProblem(upToStep: _currentIndex);
+    if (problem != null) {
+      _showProblem(problem);
+      return;
+    }
     if (_currentIndex < 5) {
       setState(() {
         _currentIndex++;
@@ -170,7 +228,8 @@ class _UpdateEventScreenState extends State<UpdateEventScreen> {
                           setState(() => _autoAssignRaceBib = v),
                       onVisibilityChanged: (v) =>
                           setState(() => _visibility = v),
-                      locationMapController: _locationMapController,
+                      pin: _pin,
+                      distanceController: _distanceController,
                       initialType: _eventData?.type,
                       initialCategory: _eventData?.category?.name,
                       initialSections: _eventData?.sections,
@@ -180,6 +239,7 @@ class _UpdateEventScreenState extends State<UpdateEventScreen> {
                       free: free,
                       ticketAccessibilityOpen: ticketAccessibilityOpen,
                       accessCode: accessCode,
+                      accessCodeController: _accessCodeController,
                       ticketNameController: _ticketNameController,
                       ticketPriceController: _ticketPriceController,
                       totalQuantityController: _totalQuantityController,
@@ -226,10 +286,8 @@ class _UpdateEventScreenState extends State<UpdateEventScreen> {
                     OptionalSettingsPart(
                       key: _optionalSettingsKey,
                       initialStatus: _eventData?.status,
-                      initialNotification:
-                          _eventData?.reminder?.toString() != null
-                          ? "${_eventData!.reminder} hours before event"
-                          : null,
+                      // Hours before the event, as a number the API accepts.
+                      initialNotification: _eventData?.reminder?.toString(),
                     ),
                   ],
                 ),
@@ -299,6 +357,12 @@ class _UpdateEventScreenState extends State<UpdateEventScreen> {
       return;
     }
 
+    final problem = _formProblem(upToStep: 5);
+    if (problem != null) {
+      _showProblem(problem);
+      return;
+    }
+
     final Map<String, dynamic> formDataMap = {};
 
     // 1. Basic Info
@@ -306,10 +370,14 @@ class _UpdateEventScreenState extends State<UpdateEventScreen> {
     formDataMap["event_type"] = basicInfoState.selectedType.toLowerCase();
     formDataMap["event_category_slug"] = basicInfoState.selectedCategory
         .toLowerCase();
-    formDataMap["location"] = _locationController.text.trim();
-    formDataMap["latitude"] = "58.258";
-    formDataMap["longitude"] = "89.369";
-    formDataMap["distance_meters"] = "50";
+    addEventPlaceFields(
+      formDataMap,
+      location: _locationController.text,
+      pin: _pin.value,
+      distanceKm: _distanceController.text,
+      accessCodeOn: accessCode,
+      accessCode: _accessCodeController.text,
+    );
     formDataMap["description"] = _descriptionController.text.trim();
 
     // 2. Sections
@@ -346,10 +414,6 @@ class _UpdateEventScreenState extends State<UpdateEventScreen> {
     formDataMap["ticket_accessibility_open"] = ticketAccessibilityOpen
         ? "true"
         : "false";
-    formDataMap["has_access_code"] = accessCode ? "true" : "false";
-    if (accessCode) {
-      formDataMap["access_code"] = "access";
-    }
     formDataMap["ticket_name"] = _ticketNameController.text.trim();
     formDataMap["ticket_price"] = _ticketPriceController.text.trim();
     formDataMap["ticket_total_quantity"] = _totalQuantityController.text.trim();
@@ -385,10 +449,14 @@ class _UpdateEventScreenState extends State<UpdateEventScreen> {
         : "mon";
 
     // 8. Time slots
-    for (int i = 0; i < dateTimeState.timeSlots.length; i++) {
-      final slot = dateTimeState.timeSlots[i];
-      formDataMap["time_slot[$i][start_time]"] = slot["start"]!.text.trim();
-      formDataMap["time_slot[$i][end_time]"] = slot["end"]!.text.trim();
+    final slots = dateTimeState.timeSlots.where(
+      (slot) => slot["start"]!.text.trim().isNotEmpty,
+    );
+    for (final (i, slot) in slots.indexed) {
+      final start = slot["start"]!.text.trim();
+      final end = slot["end"]!.text.trim();
+      formDataMap["time_slot[$i][start_time]"] = start;
+      formDataMap["time_slot[$i][end_time]"] = end.isEmpty ? start : end;
     }
 
     // 9. Event status & remainder

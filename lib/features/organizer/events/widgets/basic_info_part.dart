@@ -2,7 +2,9 @@ import 'dart:io';
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/common_widgets/custom_image_picker_widget.dart';
 import 'package:aarongonzales01/common_widgets/custom_textfield_widget.dart';
+import 'package:aarongonzales01/features/organizer/events/event_form_values.dart';
 import 'package:aarongonzales01/features/organizer/events/widgets/create_event_helper_widgets.dart';
+import 'package:aarongonzales01/features/organizer/events/widgets/event_place_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
@@ -25,7 +27,8 @@ class ImageSection extends EventSection {
 class BasicInfoPart extends StatefulWidget {
   final TextEditingController titleController;
   final TextEditingController locationController;
-  final TextEditingController locationMapController;
+  final ValueNotifier<EventPin?> pin;
+  final TextEditingController distanceController;
   final TextEditingController descriptionController;
   final bool autoAssignRaceBib;
   final String visibility;
@@ -44,7 +47,8 @@ class BasicInfoPart extends StatefulWidget {
     required this.visibility,
     required this.onAutoAssignChanged,
     required this.onVisibilityChanged,
-    required this.locationMapController,
+    required this.pin,
+    required this.distanceController,
     this.initialType,
     this.initialCategory,
     this.initialSections,
@@ -376,16 +380,15 @@ class BasicInfoPartState extends State<BasicInfoPart> with AutomaticKeepAliveCli
           SizedBox(height: 16.h),
           buildLabel("Location"),
           CustomTextfieldWidget(
-            hintText: "Enter location",
+            hintText: "Venue, city",
             controller: widget.locationController,
           ),
           SizedBox(height: 16.h),
-          buildLabel("Location map"),
-          CustomTextfieldWidget(
-            hintText: "Enter location map",
-            controller: widget.locationMapController,
-            prefixIcon: Icon(Icons.location_on, color: Colors.grey),
-          ),
+          buildLabel("Map pin"),
+          EventPinField(pin: widget.pin),
+          SizedBox(height: 16.h),
+          buildLabel("Distance"),
+          EventDistanceField(controller: widget.distanceController),
           SizedBox(height: 16.h),
           buildLabel("Description"),
           CustomTextfieldWidget(

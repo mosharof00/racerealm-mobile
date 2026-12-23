@@ -3,6 +3,7 @@
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
 import 'package:aarongonzales01/common_widgets/custom_back_button.dart';
+import 'package:aarongonzales01/features/organizer/events/event_form_values.dart';
 import 'package:aarongonzales01/features/user/home/join_event_logic.dart';
 import 'package:aarongonzales01/features/user/home/model/slider_event_details_model.dart';
 import 'package:aarongonzales01/features/user/home/widgets/join_event_sheets.dart';
@@ -15,6 +16,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:shimmer/shimmer.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class SliderEventDetailsScreen extends StatefulWidget {
   final String? eventSlug;
@@ -363,7 +365,10 @@ class _SliderEventDetailsScreenState extends State<SliderEventDetailsScreen> {
           _buildInfoRow(
             icon: Icons.location_on_rounded,
             title: "Location",
-            subtitle: eventData.locationName ?? "Location not specified",
+            subtitle: (eventData.locationName ?? '').trim().isNotEmpty
+                ? eventData.locationName!
+                : "Location not specified",
+            trailing: _directionsButton(eventData),
           ),
           Divider(color: Colors.white.withOpacity(0.06), height: 20.h),
           _buildInfoRow(
@@ -384,10 +389,28 @@ class _SliderEventDetailsScreenState extends State<SliderEventDetailsScreen> {
     );
   }
 
+  /// Opens maps with directions to the event's pin, when it has one.
+  Widget? _directionsButton(Data eventData) {
+    final pin = EventPin.tryParse(eventData.latitude, eventData.longitude);
+    if (pin == null) return null;
+    return TextButton.icon(
+      onPressed: () async {
+        final opened = await launchUrl(
+          directionsUrl(pin),
+          mode: LaunchMode.externalApplication,
+        ).catchError((_) => false);
+        if (!opened) ToastUtil.showShortToast("Couldn't open maps.");
+      },
+      icon: const Icon(Icons.directions_rounded, size: 18),
+      label: const Text("Directions"),
+    );
+  }
+
   Widget _buildInfoRow({
     required IconData icon,
     required String title,
     required String subtitle,
+    Widget? trailing,
   }) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -425,6 +448,7 @@ class _SliderEventDetailsScreenState extends State<SliderEventDetailsScreen> {
             ],
           ),
         ),
+        ?trailing,
       ],
     );
   }

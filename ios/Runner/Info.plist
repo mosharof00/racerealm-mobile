@@ -47,7 +47,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>This app requires access to the camera to allow you to take photos for your posts.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>This app needs access to location to record GPS routes.</string>
+	<string>Race Realm uses your location to record your runs and routes, and to pin your event on the map.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Use the microphone when you choose to speak a race timing command.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

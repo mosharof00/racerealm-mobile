@@ -9,6 +9,7 @@ class EventTicketsPart extends StatelessWidget {
   final bool free;
   final bool ticketAccessibilityOpen;
   final bool accessCode;
+  final TextEditingController accessCodeController;
   final TextEditingController ticketNameController;
   final TextEditingController ticketPriceController;
   final TextEditingController totalQuantityController;
@@ -24,6 +25,7 @@ class EventTicketsPart extends StatelessWidget {
     required this.free,
     required this.ticketAccessibilityOpen,
     required this.accessCode,
+    required this.accessCodeController,
     required this.ticketNameController,
     required this.ticketPriceController,
     required this.totalQuantityController,
@@ -81,13 +83,26 @@ class EventTicketsPart extends StatelessWidget {
               ),
             ],
           ),
+          if (accessCode) ...[
+            SizedBox(height: 8.h),
+            buildLabel("Access code"),
+            CustomTextfieldWidget(
+              hintText: "Code runners enter to join",
+              controller: accessCodeController,
+            ),
+            SizedBox(height: 4.h),
+            Text(
+              "Share this code with the people you invite. Without it they can't join.",
+              style: TextStyle(color: Colors.white54, fontSize: 12.sp),
+            ),
+          ],
           SizedBox(height: 16.h),
           buildLabel("Ticket Name"),
           CustomTextfieldWidget(
             hintText: "General Entry",
             controller: ticketNameController,
           ),
-          if (isPaid) ...[
+          if (isPaid && !free) ...[
             SizedBox(height: 16.h),
             buildLabel("Ticket Price"),
             CustomTextfieldWidget(
