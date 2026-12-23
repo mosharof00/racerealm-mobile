@@ -24,7 +24,7 @@ android {
     }
     val mapsApiKey = envProperties.getProperty("GOOGLE_MAPS_API_KEY")?.removeSurrounding("\"") ?: ""
 
-    namespace = "com.example.aarongonzales01"
+    namespace = "com.racerealm.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -34,8 +34,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.aarongonzales01"
+        applicationId = "com.racerealm.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
