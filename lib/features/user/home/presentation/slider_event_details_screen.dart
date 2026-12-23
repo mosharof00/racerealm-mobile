@@ -3,7 +3,9 @@
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
 import 'package:aarongonzales01/common_widgets/custom_back_button.dart';
+import 'package:aarongonzales01/features/user/home/join_event_logic.dart';
 import 'package:aarongonzales01/features/user/home/model/slider_event_details_model.dart';
+import 'package:aarongonzales01/features/user/home/widgets/join_event_sheets.dart';
 import 'package:aarongonzales01/helpers/stripe_service.dart';
 import 'package:aarongonzales01/helpers/toast.dart';
 import 'package:aarongonzales01/networks/api_acess.dart';
@@ -26,6 +28,13 @@ class SliderEventDetailsScreen extends StatefulWidget {
 
 class _SliderEventDetailsScreenState extends State<SliderEventDetailsScreen> {
   late String _slug;
+  final ValueNotifier<bool> _joinBusy = ValueNotifier(false);
+
+  @override
+  void dispose() {
+    _joinBusy.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -798,7 +807,7 @@ class _SliderEventDetailsScreenState extends State<SliderEventDetailsScreen> {
                     ),
                   )
                 : ValueListenableBuilder<bool>(
-                    valueListenable: joinEventRxObj.isLoading,
+                    valueListenable: _joinBusy,
                     builder: (context, isLoading, _) {
                       return ElevatedButton(
                         onPressed: isLoading
@@ -841,121 +850,124 @@ class _SliderEventDetailsScreenState extends State<SliderEventDetailsScreen> {
   }
 
   /// ─── Handle Join Event Process ───
+  ///
+  /// 1. Pick a ticket and enter its access code if it needs one.
+  /// 2. Collect any required details the profile cannot answer.
+  /// 3. Join. Free events finish here.
+  /// 4. Paid events: open Stripe's payment sheet, then ask the server to
+  ///    confirm the payment with Stripe before showing success.
   Future<void> _handleJoinEvent(Data eventData) async {
-    // 1. Construct join event payload
-    Map<String, dynamic> joinBody = {};
+    if (_joinBusy.value || _slug.isEmpty) return;
+    _joinBusy.value = true;
+    try {
+      final joinBody = await _buildJoinRequest(eventData);
+      if (joinBody == null || !mounted) return;
 
-    // Ticket details
-    if (eventData.tickets != null && eventData.tickets!.isNotEmpty) {
-      final ticket = eventData.tickets!.first;
-      if (ticket.id != null) {
-        joinBody['ticket_id'] = ticket.id;
+      final response = await joinEventRxObj.joinEvent(_slug, body: joinBody);
+      if (response == null) return; // The server's error was already shown.
+
+      final outcome = JoinOutcome.fromResponse(response);
+      if (!outcome.paymentRequired) {
+        ToastUtil.showShortToast("You're registered for this event");
+        return;
       }
-      joinBody['quantity'] = 1;
-      if (ticket.accessCode != null && ticket.accessCode!.trim().isNotEmpty) {
-        joinBody['access_code'] = ticket.accessCode!.trim();
+      if (!outcome.canPay) {
+        ToastUtil.showShortToast(
+          "Payment couldn't be started. Please try again later.",
+        );
+        return;
       }
-    }
 
-    // Attendee details from user profile
-    final user = getUserInfoRxObj.dataFetcher.valueOrNull?.data?.user;
-    String firstName = "Azizul";
-    String lastName = "Hakim";
-    if (user?.firstName != null && user!.firstName!.trim().isNotEmpty) {
-      final parts = user.firstName!.trim().split(' ');
-      firstName = parts.first;
-      if (parts.length > 1) {
-        lastName = parts.sublist(1).join(' ');
-      }
-    }
-
-    Map<String, dynamic> attendeeData = {};
-    if (eventData.requiredAttendeeInfo != null &&
-        eventData.requiredAttendeeInfo!.isNotEmpty) {
-      for (var req in eventData.requiredAttendeeInfo!) {
-        final key = req.key ?? "";
-        if (key.isEmpty) continue;
-
-        if (key == 'first_name') {
-          attendeeData[key] = firstName;
-        } else if (key == 'last_name') {
-          attendeeData[key] = lastName;
-        } else if (key == 'email') {
-          attendeeData[key] = user?.email ?? "participant@gmail.com";
-        } else if (key == 'phone_number') {
-          attendeeData[key] = user?.phone ?? "01773448000";
-        } else if (key == 'gender') {
-          attendeeData[key] = user?.gender ?? "Male";
-        } else if (key == 'date_of_birth') {
-          attendeeData[key] = user?.dateOfBirth != null
-              ? DateFormat('yyyy-MM-dd').format(user!.dateOfBirth!)
-              : "1994-12-25";
-        } else if (key == 'age') {
-          attendeeData[key] = 29;
-        } else {
-          attendeeData[key] = req.label ?? "N/A";
-        }
-      }
-    } else {
-      attendeeData = {
-        'first_name': firstName,
-        'last_name': lastName,
-        'email': user?.email ?? "participant@gmail.com",
-        'phone_number': user?.phone ?? "01773448000",
-        'gender': user?.gender ?? "Male",
-        'date_of_birth': "1994-12-25",
-        'age': 29,
-      };
-    }
-
-    joinBody['attendee_data'] = attendeeData;
-
-    // 2. Join event API call
-    Map<String, dynamic>? response;
-    if (_slug.isNotEmpty) {
-      response = await joinEventRxObj.joinEvent(
-        _slug,
-        body: joinBody,
+      final paid = await StripeService.instance.presentStripePaymentSheet(
+        clientSecret: outcome.clientSecret!,
+        publishableKey: outcome.publishableKey,
+        merchantDisplayName: eventData.title ?? "Race Realm",
       );
+      if (!paid) {
+        ToastUtil.showShortToast(
+          "Payment was not completed. You have not been charged.",
+        );
+        return;
+      }
+
+      final confirmed = await joinEventRxObj.confirmPayment(
+        _slug,
+        outcome.paymentIntentId!,
+      );
+      final data = confirmed?['data'];
+      if (data is Map && data['is_joined'] == true) {
+        ToastUtil.showShortToast("Payment confirmed. You're registered!");
+      } else if (data is Map) {
+        ToastUtil.showShortToast(
+          "Payment is processing. We'll confirm your registration shortly.",
+        );
+      }
+    } finally {
+      _joinBusy.value = false;
+      _onRefresh();
+      myEventsRxObj.fetchMyEvents();
+      homeSliderEventListRxObj.fetchHomeSliderEventsList();
     }
+  }
 
-    // 3. Client Secret & Publishable Key from API response (data.paid) or fallback
-    String clientSecret =
-        "pi_3UE44P1iySufC8z90xnzQliR_secret_2Gzk2SrVZhGMBOz7S1XvsqYx5";
-    String? publishableKey;
+  /// Returns the join request body, or null if the participant backed out.
+  Future<Map<String, dynamic>?> _buildJoinRequest(Data eventData) async {
+    final body = <String, dynamic>{};
 
-    if (response != null) {
-      final dynamic dataObj = response['data'];
-      final dynamic paidObj = (dataObj is Map && dataObj['paid'] is Map)
-          ? dataObj['paid']
-          : (dataObj is Map ? dataObj : response);
+    final tickets = availableTickets(eventData.tickets);
+    if ((eventData.tickets ?? const []).isNotEmpty && tickets.isEmpty) {
+      ToastUtil.showShortToast("Tickets for this event are sold out");
+      return null;
+    }
+    if (tickets.isNotEmpty) {
+      final ticket = tickets.length == 1
+          ? tickets.first
+          : await showTicketPicker(context, tickets);
+      if (ticket == null || !mounted) return null;
+      body['ticket_id'] = ticket.id;
 
-      if (paidObj is Map) {
-        if (paidObj['client_secret'] != null) {
-          clientSecret = paidObj['client_secret'].toString();
-        }
-        if (paidObj['publishable_key'] != null) {
-          publishableKey = paidObj['publishable_key'].toString();
-        }
+      if (ticket.accessCodeEnabled ?? false) {
+        final code = await showAccessCodeSheet(
+          context,
+          ticket.name ?? 'This ticket',
+        );
+        if (code == null || !mounted) return null;
+        body['access_code'] = code;
       }
     }
 
-    // 4. Present Stripe's Official Native UI (PaymentSheet)
-    final bool success = await StripeService.instance.presentStripePaymentSheet(
-      clientSecret: clientSecret,
-      publishableKey: publishableKey,
-      merchantDisplayName: eventData.title ?? "Event Booking",
-    );
+    final fields = (eventData.requiredAttendeeInfo ?? const [])
+        .where((f) => (f.key ?? '').isNotEmpty)
+        .toList();
+    if (fields.isEmpty) return body;
 
-    // 5. Show success toast if completed
-    if (success) {
-      ToastUtil.showShortToast("Successfully join the event");
+    final user =
+        getUserInfoRxObj.dataFetcher.valueOrNull?.data?.user ??
+        (await getUserInfoRxObj.fetchUserInfo())?.data?.user;
+    if (!mounted) return null;
+
+    var answers = prefillAttendeeData(
+      fields,
+      AttendeeProfile(
+        fullName: user?.firstName,
+        email: user?.email,
+        phoneNumber: user?.phoneNumber,
+        gender: user?.gender,
+        dateOfBirth: user?.dateOfBirth,
+      ),
+    );
+    if (missingAttendeeFields(fields, answers).isNotEmpty) {
+      final entered = await showAttendeeDetailsSheet(
+        context,
+        fields: fields,
+        prefilled: answers,
+      );
+      if (entered == null || !mounted) return null;
+      answers = entered;
     }
 
-    // 6. Refresh details, my events list, and home slider
-    _onRefresh();
-    myEventsRxObj.fetchMyEvents();
-    homeSliderEventListRxObj.fetchHomeSliderEventsList();
+    body['attendee_data'] = answers;
+    return body;
   }
 
   /// ─── Loading Shimmer ───

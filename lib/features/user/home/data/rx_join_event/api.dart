@@ -30,4 +30,20 @@ final class JoinEventApi {
       rethrow;
     }
   }
+
+  /// Asks the server to verify a completed in-app payment with Stripe.
+  Future<Map<String, dynamic>> confirmPayment(
+    String eventSlug,
+    String paymentIntentId,
+  ) async {
+    Response response = await postHttp(
+      Endpoints.confirmEventPayment(eventSlug),
+      {'payment_intent_id': paymentIntentId},
+    );
+
+    if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
+      return response.data as Map<String, dynamic>;
+    }
+    throw DataSource.DEFAULT.getFailure();
+  }
 }

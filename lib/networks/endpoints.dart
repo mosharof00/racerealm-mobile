@@ -23,6 +23,8 @@ final class Endpoints {
   static String eventDetail(String eventSlug) =>
       "/v1/events/$eventSlug/participant";
   static String joinEvent(String eventSlug) => "/v1/events/$eventSlug/join";
+  static String confirmEventPayment(String eventSlug) =>
+      "/v1/events/$eventSlug/payment/confirm";
 
   // --------------------- Azizul Hakim -----------------
   static String register() => "/auth/register";

@@ -32,6 +32,22 @@ final class JoinEventRx extends RxResponseInt<Map<String, dynamic>> {
     }
   }
 
+  /// Returns the confirm response, or null after showing the server's error.
+  Future<Map<String, dynamic>?> confirmPayment(
+    String eventSlug,
+    String paymentIntentId,
+  ) async {
+    isLoading.value = true;
+    try {
+      return await api.confirmPayment(eventSlug, paymentIntentId);
+    } catch (error) {
+      handleErrorWithReturn(error);
+      return null;
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
   @override
   handleErrorWithReturn(dynamic error) {
     if (error is DioException) {
