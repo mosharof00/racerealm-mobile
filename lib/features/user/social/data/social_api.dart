@@ -96,8 +96,10 @@ final class SocialApi {
   Future<Post> createPost({
     required String caption,
     List<String> imagePaths = const [],
+    String? clubSlug,
   }) async {
     final form = FormData.fromMap({
+      'club_slug': ?clubSlug,
       if (caption.trim().isNotEmpty) 'caption': caption.trim(),
       if (imagePaths.isNotEmpty)
         'images[]': [

@@ -141,6 +141,10 @@ class Post {
   String? authorName;
   bool? isOwnPost;
 
+  /// Club posts the club owner pinned to the top, and whether this user may pin.
+  bool? isPinned;
+  bool? canPin;
+
   Post({
     this.slug,
     this.postCreator,
@@ -155,6 +159,8 @@ class Post {
     this.authorUsername,
     this.authorName,
     this.isOwnPost,
+    this.isPinned,
+    this.canPin,
   });
 
   Post copyWith({
@@ -171,6 +177,8 @@ class Post {
     String? authorUsername,
     String? authorName,
     bool? isOwnPost,
+    bool? isPinned,
+    bool? canPin,
   }) => Post(
     slug: slug ?? this.slug,
     postCreator: postCreator ?? this.postCreator,
@@ -185,6 +193,8 @@ class Post {
     authorUsername: authorUsername ?? this.authorUsername,
     authorName: authorName ?? this.authorName,
     isOwnPost: isOwnPost ?? this.isOwnPost,
+    isPinned: isPinned ?? this.isPinned,
+    canPin: canPin ?? this.canPin,
   );
 
   factory Post.fromRawJson(String str) => Post.fromJson(json.decode(str));
@@ -211,6 +221,8 @@ class Post {
     authorUsername: json["author"] is Map ? json["author"]["username"] : null,
     authorName: json["author"] is Map ? json["author"]["name"] : null,
     isOwnPost: json["is_own_post"],
+    isPinned: json["is_pinned"],
+    canPin: json["can_pin"],
   );
 
   Map<String, dynamic> toJson() => {

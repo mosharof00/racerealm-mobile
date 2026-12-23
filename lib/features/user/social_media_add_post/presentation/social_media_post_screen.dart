@@ -37,11 +37,19 @@ String composeCaption(String title, String body) {
   return (caption.substring(0, index).trim(), caption.substring(index).trim());
 }
 
-/// Creates a post, or edits the text of [editing].
+/// Creates a post (in [clubSlug]'s club when given), or edits the text of
+/// [editing].
 class SocialMediaPostScreen extends StatefulWidget {
-  const SocialMediaPostScreen({super.key, this.editing});
+  const SocialMediaPostScreen({
+    super.key,
+    this.editing,
+    this.clubSlug,
+    this.clubName,
+  });
 
   final Post? editing;
+  final String? clubSlug;
+  final String? clubName;
 
   @override
   State<SocialMediaPostScreen> createState() => _SocialMediaPostScreenState();
@@ -136,6 +144,7 @@ class _SocialMediaPostScreenState extends State<SocialMediaPostScreen> {
         post = await SocialApi.instance.createPost(
           caption: _caption,
           imagePaths: _photos,
+          clubSlug: widget.clubSlug,
         );
         SocialFeeds.addMine(post);
         ToastUtil.showShortToast('Posted.');
@@ -236,7 +245,11 @@ class _SocialMediaPostScreenState extends State<SocialMediaPostScreen> {
             child: CustomBackButton(onTap: _posting ? () {} : null),
           ),
           Text(
-            _isEditing ? 'Edit post' : 'Create post',
+            _isEditing
+                ? 'Edit post'
+                : widget.clubName != null
+                ? 'Post in ${widget.clubName}'
+                : 'Create post',
             style: TextFontStyle.textStyle16InterW600.copyWith(
               color: Colors.white,
               fontSize: 18.sp,

@@ -123,9 +123,6 @@ final class Endpoints {
   }
 
   static String joinClub(String clubSlug) => "/v1/clubs/$clubSlug/join";
-  static String showClub(String clubSlug) => "/v1/clubs/browse/$clubSlug";
-
-  static String showClubBrowse(String clubSlug) => "/v1/clubs/browse/$clubSlug";
   // --------------------- Azizul Hakim -----------------
 
   static String createEvent() => "/v1/events";
@@ -148,6 +145,14 @@ final class Endpoints {
   static String likeSocialFeed(String postSlug) => "/v1/posts/$postSlug/like";
   static String allComments(String postSlug) => "/v1/posts/$postSlug/comments";
   static String updateSocialPost(String postSlug) => "/v1/posts/$postSlug";
+  static String pinPost(String postSlug) => "/v1/posts/$postSlug/pin";
+  static String participantClub(String clubSlug) => "/v1/clubs/browse/$clubSlug";
+  static String participantClubChallenges(String clubSlug) =>
+      "/v1/clubs/browse/$clubSlug/challenges?per_page=20";
+  static String joinChallenge(String challengeSlug) =>
+      "/v1/challenges/$challengeSlug/join";
+  static String leaveChallenge(String challengeSlug) =>
+      "/v1/challenges/$challengeSlug/leave";
   static String likeComment(int commentId) =>
       "/v1/posts/comments/$commentId/like";
   static String deleteComment(int commentId) =>

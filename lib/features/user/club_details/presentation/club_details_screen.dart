@@ -1,87 +1,258 @@
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
 import 'package:aarongonzales01/common_widgets/custom_back_button.dart';
+import 'package:aarongonzales01/features/moderation/moderation_api.dart';
+import 'package:aarongonzales01/features/user/club_details/data/club_api.dart';
+import 'package:aarongonzales01/features/user/social/model/get_feed_list_model.dart';
+import 'package:aarongonzales01/features/user/social/widgets/social_post_card.dart';
+import 'package:aarongonzales01/features/user/social_media_add_post/presentation/social_media_post_screen.dart';
+import 'package:aarongonzales01/helpers/toast.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:aarongonzales01/features/user/club_details/model/club_details_model.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:get/get.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+const _card = Color(0xFF131E30);
+
+/// Asks before leaving a club, since getting back in needs the owner's OK.
+Future<bool> confirmLeaveClub(BuildContext context, String name) async {
+  final leave = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      backgroundColor: const Color(0xFF101B20),
+      title: Text(
+        'Leave $name?',
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      content: const Text(
+        'You can ask to join again later. The club owner has to approve it.',
+        style: TextStyle(color: Colors.white70),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Stay'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Leave', style: TextStyle(color: Colors.redAccent)),
+        ),
+      ],
+    ),
+  );
+  return leave == true;
+}
+
+/// A club as a participant sees it: details, joining, challenges and feed.
 class ClubDetailsScreen extends StatefulWidget {
-  final ClubDetailsModel? clubModel;
-  const ClubDetailsScreen({super.key, this.clubModel});
+  const ClubDetailsScreen({super.key, required this.slug, this.onMembership});
+
+  final String slug;
+
+  /// Told when the user joins, asks to join, cancels or leaves.
+  final ValueChanged<Membership>? onMembership;
 
   @override
   State<ClubDetailsScreen> createState() => _ClubDetailsScreenState();
 }
 
 class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
-  String get _coverImage =>
-      widget.clubModel?.data?.coverUrl ?? 'assets/images/cover_img.jpg';
-  String get _clubAvatar =>
-      widget.clubModel?.data?.avatarUrl ?? 'assets/images/placeholder.jpg';
-  String get _clubName => widget.clubModel?.data?.name ?? 'The Racing Club';
-  String get _location => widget.clubModel?.data?.location ?? 'Visalia, France';
-  int get _members => widget.clubModel?.data?.totalMembers ?? 340;
-  int get _posts => widget.clubModel?.data?.totalPosts ?? 60;
-  int get _challenges => widget.clubModel?.data?.totalChallenges ?? 65;
-  String get _description => widget.clubModel?.data?.description ?? '';
-  List<String> get _topics => widget.clubModel?.data?.topic?.name != null
-      ? [widget.clubModel!.data!.topic!.name!]
-      : [];
+  final _api = ClubApi.instance;
+  final _scroll = ScrollController();
 
-  ImageProvider _getImageProvider(String path) {
-    if (path.isEmpty) {
-      return const AssetImage('assets/images/placeholder.jpg');
-    }
-    if (path.startsWith('assets/')) {
-      return AssetImage(path);
-    }
-    if (path.startsWith('http')) {
-      return NetworkImage(path);
-    }
-    final cleanPath = path.startsWith('/') ? path.substring(1) : path;
-    return NetworkImage("https://admin.racerealm.com/$cleanPath");
+  ClubDetail? _club;
+  bool _failed = false;
+  bool _changingMembership = false;
+  List<ClubChallenge>? _challenges;
+  final Set<String> _busyChallenges = {};
+  List<Post>? _posts;
+  bool _postsFailed = false;
+  bool _hasMorePosts = false;
+  bool _loadingMorePosts = false;
+  int _postsPage = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 300) {
+        _loadMorePosts();
+      }
+    });
+    _load();
   }
 
-  final List<_SocialPost> _feedPosts = [
-    _SocialPost(
-      avatar: 'assets/images/post4.png',
-      clubName: 'The Racing Club',
-      time: '12:12:26',
-      title: 'New Challenge Available!',
-      content:
-          'The club owner has published a new challenge.\nCheck out the link below to get started.',
-      link: 'https://www.race.com/challenges/12...',
-      likes: 116,
-      comments: 38,
-    ),
-    _SocialPost(
-      avatar: 'assets/images/post2.png',
-      clubName: 'The Racing Club',
-      time: '12:10:26',
-      title: 'New Challenge Available!',
-      content:
-          'The club owner has published a new challenge.\nCheck out the link below to get started.',
-      link: 'https://www.race.com/challenges/12...',
-      likes: 116,
-      comments: 38,
-    ),
-    _SocialPost(
-      avatar: 'assets/images/post5.png',
-      clubName: 'The Racing Club',
-      time: '12:10:26',
-      title: 'New Challenge Available!',
-      content:
-          'The club owner has published a new challenge.\nCheck out the link below to get started.',
-      link: 'https://www.race.com/challenges/12...',
-      likes: 116,
-      comments: 38,
-    ),
-  ];
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() => _failed = false);
+    try {
+      final club = await _api.club(widget.slug);
+      if (!mounted) return;
+      setState(() => _club = club);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+      return;
+    }
+    await Future.wait([_loadChallenges(), _loadPosts()]);
+  }
+
+  Future<void> _loadChallenges() async {
+    try {
+      final challenges = await _api.challenges(widget.slug);
+      if (mounted) setState(() => _challenges = challenges);
+    } catch (_) {
+      if (mounted) setState(() => _challenges = const []);
+    }
+  }
+
+  Future<void> _loadPosts() async {
+    setState(() => _postsFailed = false);
+    try {
+      final page = await _api.posts(widget.slug);
+      if (!mounted) return;
+      setState(() {
+        _posts = page.posts;
+        _hasMorePosts = page.hasMore;
+        _postsPage = 1;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _postsFailed = true);
+    }
+  }
+
+  Future<void> _loadMorePosts() async {
+    if (!_hasMorePosts || _loadingMorePosts || _posts == null) return;
+    setState(() => _loadingMorePosts = true);
+    try {
+      final page = await _api.posts(widget.slug, page: _postsPage + 1);
+      if (!mounted) return;
+      final known = {for (final post in _posts!) post.slug};
+      setState(() {
+        _posts = [
+          ..._posts!,
+          ...page.posts.where((post) => !known.contains(post.slug)),
+        ];
+        _hasMorePosts = page.hasMore;
+        _postsPage++;
+      });
+    } catch (_) {
+      // Scrolling again retries.
+    } finally {
+      if (mounted) setState(() => _loadingMorePosts = false);
+    }
+  }
+
+  Future<void> _toggleMembership() async {
+    final club = _club;
+    if (club == null || _changingMembership) return;
+    if (club.membership == Membership.member &&
+        !await confirmLeaveClub(context, club.name)) {
+      return;
+    }
+
+    setState(() => _changingMembership = true);
+    try {
+      final membership = await _api.toggleMembership(club.slug);
+      if (!mounted) return;
+      final members =
+          club.members +
+          (membership == Membership.member ? 1 : 0) -
+          (club.membership == Membership.member ? 1 : 0);
+      setState(() => _club = club.withMembership(membership, members: members));
+      widget.onMembership?.call(membership);
+      ToastUtil.showShortToast(switch (membership) {
+        Membership.pending => 'Request sent. The club owner will review it.',
+        Membership.member => 'You joined ${club.name}.',
+        _ =>
+          club.membership == Membership.pending
+              ? 'Request cancelled.'
+              : 'You left ${club.name}.',
+      });
+      if (club.membership == Membership.member) await _loadChallenges();
+    } catch (error) {
+      ToastUtil.showShortToast(
+        moderationErrorMessage(error, 'Could not update your membership.'),
+      );
+    } finally {
+      if (mounted) setState(() => _changingMembership = false);
+    }
+  }
+
+  Future<void> _toggleChallenge(ClubChallenge challenge) async {
+    if (_busyChallenges.contains(challenge.slug)) return;
+    setState(() => _busyChallenges.add(challenge.slug));
+    try {
+      if (challenge.isJoined) {
+        await _api.leaveChallenge(challenge.slug);
+      } else {
+        await _api.joinChallenge(challenge.slug);
+      }
+      if (!mounted) return;
+      final joined = !challenge.isJoined;
+      setState(() {
+        _challenges = [
+          for (final item in _challenges!)
+            item.slug == challenge.slug
+                ? item.copyWith(
+                    isJoined: joined,
+                    participants: item.participants + (joined ? 1 : -1),
+                  )
+                : item,
+        ];
+      });
+      ToastUtil.showShortToast(
+        joined
+            ? 'You joined ${challenge.title}.'
+            : 'You left ${challenge.title}.',
+      );
+    } catch (error) {
+      ToastUtil.showShortToast(
+        moderationErrorMessage(error, 'Could not update the challenge.'),
+      );
+    } finally {
+      if (mounted) setState(() => _busyChallenges.remove(challenge.slug));
+    }
+  }
+
+  Future<void> _setPinned(Post post, bool pin) async {
+    final slug = post.slug;
+    if (slug == null) return;
+    try {
+      await _api.setPinned(slug, pinned: pin);
+      ToastUtil.showShortToast(pin ? 'Pinned to the top.' : 'Unpinned.');
+      await _loadPosts();
+    } catch (error) {
+      ToastUtil.showShortToast(
+        moderationErrorMessage(error, 'Could not change the pin.'),
+      );
+    }
+  }
+
+  Future<void> _newPost() async {
+    final club = _club;
+    if (club == null) return;
+    final posted = await Get.to<Post>(
+      () => SocialMediaPostScreen(clubSlug: club.slug, clubName: club.name),
+    );
+    if (posted != null) await _loadPosts();
+  }
+
+  ImageProvider _image(String? url, String fallback) =>
+      url != null && url.startsWith('http')
+      ? CachedNetworkImageProvider(url)
+      : AssetImage(fallback) as ImageProvider;
 
   @override
   Widget build(BuildContext context) {
@@ -93,64 +264,111 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
       ),
       child: Scaffold(
         backgroundColor: const Color(0xFF071020),
-        body: CustomScrollView(
-          slivers: [
-            // ── COVER + BACK BUTTON ──────────────────────────────────────
-            SliverToBoxAdapter(child: _buildCoverSection()),
-
-            // ── CLUB INFO ────────────────────────────────────────────────
-            SliverToBoxAdapter(child: _buildClubInfo()),
-
-            // ── STATS ROW ────────────────────────────────────────────────
-            SliverToBoxAdapter(child: _buildStatsRow()),
-
-            // ── DESCRIPTION ──────────────────────────────────────────────
-            SliverToBoxAdapter(child: _buildDescription()),
-
-            // ── TOPICS ───────────────────────────────────────────────────
-            SliverToBoxAdapter(child: _buildTopics()),
-
-            // // ── JOIN CLUB BUTTON ─────────────────────────────────────────
-            // SliverToBoxAdapter(child: _buildJoinButton()),
-
-            // ── ACTIVE CHALLENGES ────────────────────────────────────────
-            SliverToBoxAdapter(child: _buildActiveChallenges()),
-
-            // ── SOCIAL FEED HEADER ───────────────────────────────────────
-            SliverToBoxAdapter(child: _buildFeedHeader()),
-
-            // ── FEED POSTS ───────────────────────────────────────────────
-            SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (context, index) => _FeedPostCard(post: _feedPosts[index]),
-                childCount: _feedPosts.length,
-              ),
-            ),
-
-            SliverToBoxAdapter(child: SizedBox(height: 100.h)),
-          ],
-        ),
+        floatingActionButton: _club?.membership.canTakePart == true
+            ? FloatingActionButton.extended(
+                onPressed: _newPost,
+                backgroundColor: AppColor.c2196F3,
+                icon: const Icon(Icons.edit, color: Colors.white),
+                label: const Text(
+                  'Post in club',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              )
+            : null,
+        body: _body(),
       ),
     );
   }
 
-  // ── Cover / Hero image with back & avatar ─────────────────────────
-  Widget _buildCoverSection() {
+  Widget _body() {
+    final club = _club;
+    if (club == null) {
+      return SafeArea(
+        child: Column(
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: EdgeInsets.all(16.w),
+                child: const CustomBackButton(),
+              ),
+            ),
+            Expanded(
+              child: Center(
+                child: _failed
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            'Couldn\'t load this club.',
+                            style: TextStyle(color: Colors.white70),
+                          ),
+                          TextButton(
+                            onPressed: _load,
+                            child: const Text('Try again'),
+                          ),
+                        ],
+                      )
+                    : const CircularProgressIndicator(color: AppColor.c2196F3),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      color: AppColor.c2196F3,
+      onRefresh: _load,
+      child: CustomScrollView(
+        controller: _scroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverToBoxAdapter(child: _buildCoverSection(club)),
+          SliverToBoxAdapter(child: _buildClubInfo(club)),
+          SliverToBoxAdapter(child: _buildMembershipButton(club)),
+          SliverToBoxAdapter(child: _buildStatsRow(club)),
+          if (club.description.trim().isNotEmpty)
+            SliverToBoxAdapter(child: _buildDescription(club)),
+          if (club.topic != null) SliverToBoxAdapter(child: _buildTopics(club)),
+          SliverToBoxAdapter(child: _buildChallenges(club)),
+          SliverToBoxAdapter(child: _sectionTitle('Social feed')),
+          ..._buildFeed(club),
+          SliverToBoxAdapter(child: SizedBox(height: 110.h)),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String text) => Padding(
+    padding: EdgeInsets.fromLTRB(16.w, 24.h, 16.w, 12.h),
+    child: Text(
+      text,
+      style: TextFontStyle.textStyle16InterW600.copyWith(
+        color: Colors.white,
+        fontSize: 16.sp,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
+
+  Widget _buildCoverSection(ClubDetail club) {
     return SizedBox(
       height: 270.h,
       child: Stack(
         children: [
-          // Cover image
           Container(
             width: double.infinity,
             height: 240.h,
             decoration: BoxDecoration(
               image: DecorationImage(
-                image: _getImageProvider(_coverImage),
+                image: _image(club.coverUrl, 'assets/images/cover_img.jpg'),
                 fit: BoxFit.cover,
               ),
             ),
-            // subtle bottom gradient so text is readable
             foregroundDecoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
@@ -163,15 +381,11 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
               ),
             ),
           ),
-
-          // Back button (top-left inside safe area)
           Positioned(
             top: MediaQuery.of(context).padding.top + 12.h,
             left: 16.w,
             child: const CustomBackButton(),
           ),
-
-          // Avatar overlapping bottom left
           Positioned(
             bottom: 0,
             left: 16.w,
@@ -182,7 +396,10 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
                 shape: BoxShape.circle,
                 border: Border.all(color: const Color(0xFF071020), width: 4.w),
                 image: DecorationImage(
-                  image: _getImageProvider(_clubAvatar),
+                  image: _image(
+                    club.avatarUrl,
+                    'assets/images/placeholder.jpg',
+                  ),
                   fit: BoxFit.cover,
                 ),
               ),
@@ -193,121 +410,180 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
     );
   }
 
-  // ── Club name, location, social icons ────────────────────────────────────
-  Widget _buildClubInfo() {
+  Widget _buildClubInfo(ClubDetail club) {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                _clubName,
-                style: TextFontStyle.textStyle16InterW600.copyWith(
-                  fontSize: 20.sp,
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                child: Text(
+                  club.name,
+                  style: TextFontStyle.textStyle16InterW600.copyWith(
+                    fontSize: 20.sp,
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-              GestureDetector(
-                onTap: () {
-                  final shareLink = widget.clubModel?.data?.shareLink;
-                  if (shareLink != null && shareLink.isNotEmpty) {
-                    Share.share(shareLink);
-                  }
-                },
-                child: SvgPicture.asset(
-                  'assets/icons/share.svg',
-                  colorFilter: const ColorFilter.mode(
-                    Colors.white,
+              if (club.shareLink != null)
+                IconButton(
+                  tooltip: 'Share club',
+                  onPressed: () =>
+                      Share.share('${club.name}\n${club.shareLink}'),
+                  icon: SvgPicture.asset(
+                    'assets/icons/share.svg',
+                    colorFilter: const ColorFilter.mode(
+                      Colors.white,
+                      BlendMode.srcIn,
+                    ),
+                    height: 24.w,
+                    width: 24.w,
+                  ),
+                ),
+            ],
+          ),
+          if (club.location != null) ...[
+            SizedBox(height: 6.h),
+            Row(
+              children: [
+                SvgPicture.asset(
+                  'assets/icons/location.svg',
+                  colorFilter: ColorFilter.mode(
+                    Colors.white.withValues(alpha: 0.6),
                     BlendMode.srcIn,
                   ),
-                  height: 24.w,
-                  width: 24.w,
+                  width: 16.w,
+                  height: 16.h,
                 ),
-              ),
-            ],
-          ),
-          SizedBox(height: 6.h),
-          Row(
-            children: [
-              SvgPicture.asset(
-                'assets/icons/location.svg',
-                colorFilter: ColorFilter.mode(
-                  Colors.white.withValues(alpha: 0.6),
-                  BlendMode.srcIn,
+                SizedBox(width: 8.w),
+                Expanded(
+                  child: Text(
+                    club.location!,
+                    style: TextFontStyle.textStyle14InterW400.copyWith(
+                      color: Colors.white.withValues(alpha: 0.6),
+                      fontSize: 14.sp,
+                    ),
+                  ),
                 ),
-                width: 16.w,
-                height: 16.h,
-              ),
-              SizedBox(width: 8.w),
-              Text(
-                _location,
-                style: TextFontStyle.textStyle14InterW400.copyWith(
-                  color: Colors.white.withValues(alpha: 0.6),
-                  fontSize: 14.sp,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 14.h),
-          // Social icon row
-          Row(
-            children: (widget.clubModel?.data?.socialLinks ?? []).map((link) {
-              if (link.icon == null || link.icon!.isEmpty)
-                return const SizedBox.shrink();
-              return Padding(
-                padding: EdgeInsets.only(right: 10.w),
-                child: GestureDetector(
-                  onTap: () async {
-                    if (link.url != null && link.url!.isNotEmpty) {
-                      final uri = Uri.parse(link.url!);
-                      if (await canLaunchUrl(uri)) {
-                        await launchUrl(
-                          uri,
-                          mode: LaunchMode.externalApplication,
-                        );
-                      }
-                    }
-                  },
-                  child: _SocialIconButton(imageUrl: link.icon),
-                ),
-              );
-            }).toList(),
-          ),
+              ],
+            ),
+          ],
+          if (club.links.isNotEmpty) ...[
+            SizedBox(height: 14.h),
+            Row(
+              children: [
+                for (final link in club.links)
+                  Padding(
+                    padding: EdgeInsets.only(right: 10.w),
+                    child: GestureDetector(
+                      onTap: () async {
+                        final uri = Uri.tryParse(link.url);
+                        if (uri != null && await canLaunchUrl(uri)) {
+                          await launchUrl(
+                            uri,
+                            mode: LaunchMode.externalApplication,
+                          );
+                        }
+                      },
+                      child: _SocialIconButton(imageUrl: link.icon),
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 
-  // ── Stats: Members / Posts / Challenges ───────────────────────────────────
-  Widget _buildStatsRow() {
+  Widget _buildMembershipButton(ClubDetail club) {
+    if (club.membership == Membership.owner) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 8.h),
+        child: Text(
+          'You run this club.',
+          style: TextFontStyle.textStyle14InterW400.copyWith(
+            color: Colors.white.withValues(alpha: 0.6),
+          ),
+        ),
+      );
+    }
+    final (label, filled) = switch (club.membership) {
+      Membership.none => ('Join club', true),
+      Membership.pending => ('Requested · Cancel', false),
+      _ => ('Joined · Leave club', false),
+    };
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 8.h),
+      child: SizedBox(
+        width: double.infinity,
+        height: 48.h,
+        child: filled
+            ? ElevatedButton(
+                onPressed: _changingMembership ? null : _toggleMembership,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColor.c2196F3,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(30.r),
+                  ),
+                  elevation: 0,
+                ),
+                child: _membershipLabel(label, Colors.white),
+              )
+            : OutlinedButton(
+                onPressed: _changingMembership ? null : _toggleMembership,
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: AppColor.c2196F3, width: 1.5),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(30.r),
+                  ),
+                ),
+                child: _membershipLabel(label, AppColor.c2196F3),
+              ),
+      ),
+    );
+  }
+
+  Widget _membershipLabel(String label, Color color) => _changingMembership
+      ? SizedBox(
+          width: 20,
+          height: 20,
+          child: CircularProgressIndicator(strokeWidth: 2, color: color),
+        )
+      : Text(
+          label,
+          style: TextFontStyle.textStyle16InterW600.copyWith(
+            color: color,
+            fontSize: 15.sp,
+          ),
+        );
+
+  Widget _buildStatsRow(ClubDetail club) {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          _StatCard(label: 'Members', value: '$_members'),
+          _StatCard(label: 'Members', value: '${club.members}'),
           SizedBox(width: 12.w),
-          _StatCard(label: 'Posts', value: '$_posts'),
+          _StatCard(label: 'Posts', value: '${club.posts}'),
           SizedBox(width: 12.w),
-          _StatCard(label: 'Challenges', value: '$_challenges'),
+          _StatCard(label: 'Challenges', value: '${club.challenges}'),
         ],
       ),
     );
   }
 
-  // ── Description card ─────────────────────────────────────────────────────
-  Widget _buildDescription() {
+  Widget _buildDescription(ClubDetail club) {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
       child: Container(
         width: double.infinity,
         padding: EdgeInsets.all(16.w),
         decoration: BoxDecoration(
-          color: const Color(0xFF131E30),
+          color: _card,
           borderRadius: BorderRadius.circular(16.r),
         ),
         child: Column(
@@ -323,7 +599,7 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
             ),
             SizedBox(height: 8.h),
             Text(
-              _description,
+              club.description,
               style: TextFontStyle.textStyle14InterW400.copyWith(
                 color: Colors.white.withValues(alpha: 0.7),
                 fontSize: 13.sp,
@@ -336,15 +612,14 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
     );
   }
 
-  // ── Topics chips ──────────────────────────────────────────────────────────
-  Widget _buildTopics() {
+  Widget _buildTopics(ClubDetail club) {
     return Padding(
       padding: EdgeInsets.only(left: 16.w, right: 16.w, bottom: 14.h),
       child: Container(
         width: double.infinity,
         padding: EdgeInsets.all(16.w),
         decoration: BoxDecoration(
-          color: const Color(0xFF131E30),
+          color: _card,
           borderRadius: BorderRadius.circular(16.r),
         ),
         child: Column(
@@ -359,187 +634,213 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
               ),
             ),
             SizedBox(height: 12.h),
-            Wrap(
-              spacing: 8.w,
-              runSpacing: 8.h,
-              children: _topics.map((tag) => _TopicChip(label: tag)).toList(),
-            ),
+            _TopicChip(label: club.topic!),
           ],
         ),
       ),
     );
   }
 
-  // // ── Join Club CTA ─────────────────────────────────────────────────────────
-  // Widget _buildJoinButton() {
-  //   return Padding(
-  //     padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 4.h),
-  //     child: SizedBox(
-  //       width: double.infinity,
-  //       height: 52.h,
-  //       child: ElevatedButton(
-  //         onPressed: () {},
-  //         style: ElevatedButton.styleFrom(
-  //           backgroundColor: AppColor.c2196F3,
-  //           shape: RoundedRectangleBorder(
-  //             borderRadius: BorderRadius.circular(30.r),
-  //           ),
-  //           elevation: 0,
-  //         ),
-  //         child: Text(
-  //           'Join Club',
-  //           style: TextFontStyle.textStyle16InterW600.copyWith(
-  //             color: Colors.white,
-  //             fontSize: 16.sp,
-  //             fontWeight: FontWeight.w700,
-  //           ),
-  //         ),
-  //       ),
-  //     ),
-  //   );
-  // }
+  Widget _buildChallenges(ClubDetail club) {
+    final challenges = _challenges;
+    final muted = TextFontStyle.textStyle14InterW400.copyWith(
+      color: Colors.white.withValues(alpha: 0.6),
+      fontSize: 13.sp,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionTitle('Challenges'),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16.w),
+          child: challenges == null
+              ? const Center(
+                  child: CircularProgressIndicator(color: AppColor.c2196F3),
+                )
+              : challenges.isEmpty
+              ? Text('This club has no challenges yet.', style: muted)
+              : Column(
+                  children: [
+                    if (!club.membership.canTakePart)
+                      Padding(
+                        padding: EdgeInsets.only(bottom: 10.h),
+                        child: Text(
+                          'Join the club to take part in its challenges.',
+                          style: muted,
+                        ),
+                      ),
+                    for (final challenge in challenges)
+                      _challengeCard(
+                        challenge,
+                        canJoin: club.membership.canTakePart,
+                      ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
 
-  // ── Active Challenges section ─────────────────────────────────────────────
-  Widget _buildActiveChallenges() {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16.w, 20.h, 16.w, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _challengeCard(ClubChallenge challenge, {required bool canJoin}) {
+    final now = DateTime.now();
+    final ended = challenge.hasEnded(now);
+    final busy = _busyChallenges.contains(challenge.slug);
+    final small = TextFontStyle.textStyle14InterW400.copyWith(
+      color: Colors.white.withValues(alpha: 0.55),
+      fontSize: 11.sp,
+    );
+    return Container(
+      margin: EdgeInsets.only(bottom: 12.h),
+      padding: EdgeInsets.all(14.w),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(16.r),
+      ),
+      child: Row(
         children: [
-          Text(
-            'Active Challenges',
-            style: TextFontStyle.textStyle16InterW600.copyWith(
-              color: Colors.white,
-              fontSize: 16.sp,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          SizedBox(height: 12.h),
-          Container(
-            padding: EdgeInsets.all(14.w),
-            decoration: BoxDecoration(
-              color: const Color(0xFF131E30),
-              borderRadius: BorderRadius.circular(16.r),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Challenge thumbnail
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10.r),
-                  child: Image.asset(
-                    'assets/images/post6.png',
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10.r),
+            child: challenge.thumbnailUrl != null
+                ? CachedNetworkImage(
+                    imageUrl: challenge.thumbnailUrl!,
                     width: 52.w,
                     height: 52.w,
                     fit: BoxFit.cover,
+                    errorWidget: (_, _, _) => _challengeIcon(),
+                  )
+                : _challengeIcon(),
+          ),
+          SizedBox(width: 14.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  challenge.title,
+                  style: TextFontStyle.textStyle14InterW500.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14.sp,
                   ),
                 ),
-                SizedBox(width: 14.w),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            '2 Million Challenge',
-                            style: TextFontStyle.textStyle14InterW500.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14.sp,
-                            ),
-                          ),
-                          Container(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 8.w,
-                              vertical: 3.h,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColor.c2196F3.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(8.r),
-                            ),
-                            child: Text(
-                              '2 days left',
-                              style: TextFontStyle.textStyle14InterW400
-                                  .copyWith(
-                                    color: AppColor.c2196F3,
-                                    fontSize: 10.sp,
-                                  ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: 10.h),
-                      // Progress bar
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(4.r),
-                        child: LinearProgressIndicator(
-                          value: 0.0, // 0K / 2000K = 0%
-                          backgroundColor: Colors.white.withValues(alpha: 0.12),
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            AppColor.c2196F3,
-                          ),
-                          minHeight: 6.h,
-                        ),
-                      ),
-                      SizedBox(height: 6.h),
-                      Text(
-                        '0K / 2000K steps',
-                        style: TextFontStyle.textStyle14InterW400.copyWith(
-                          color: Colors.white.withValues(alpha: 0.5),
-                          fontSize: 11.sp,
-                        ),
-                      ),
-                    ],
-                  ),
+                SizedBox(height: 4.h),
+                Text('Goal: ${challenge.goalLabel}', style: small),
+                SizedBox(height: 2.h),
+                Text(
+                  '${challenge.timeLabel(now)} · ${challenge.participants} taking part',
+                  style: small,
                 ),
               ],
             ),
           ),
+          if (canJoin && (!ended || challenge.isJoined))
+            busy
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : TextButton(
+                    onPressed: () => _toggleChallenge(challenge),
+                    child: Text(
+                      challenge.isJoined ? 'Leave' : 'Join',
+                      style: TextStyle(
+                        color: challenge.isJoined
+                            ? Colors.white70
+                            : AppColor.c2196F3,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
         ],
       ),
     );
   }
 
-  // ── Social feed header ────────────────────────────────────────────────────
-  Widget _buildFeedHeader() {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16.w, 24.h, 16.w, 12.h),
-      child: Text(
-        'Social feed',
-        style: TextFontStyle.textStyle16InterW600.copyWith(
-          color: Colors.white,
-          fontSize: 16.sp,
-          fontWeight: FontWeight.w700,
+  Widget _challengeIcon() => Container(
+    width: 52.w,
+    height: 52.w,
+    color: const Color(0xFF1A2540),
+    child: const Icon(Icons.emoji_events_outlined, color: AppColor.c2196F3),
+  );
+
+  List<Widget> _buildFeed(ClubDetail club) {
+    final posts = _posts;
+    final muted = TextFontStyle.textStyle14InterW400.copyWith(
+      color: Colors.white.withValues(alpha: 0.6),
+      fontSize: 13.sp,
+    );
+    if (posts == null) {
+      return [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16.w),
+            child: _postsFailed
+                ? Row(
+                    children: [
+                      Text('Couldn\'t load posts.', style: muted),
+                      TextButton(
+                        onPressed: _loadPosts,
+                        child: const Text('Try again'),
+                      ),
+                    ],
+                  )
+                : const Center(
+                    child: CircularProgressIndicator(color: AppColor.c2196F3),
+                  ),
+          ),
+        ),
+      ];
+    }
+    if (posts.isEmpty) {
+      return [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16.w),
+            child: Text('No posts in this club yet.', style: muted),
+          ),
+        ),
+      ];
+    }
+    return [
+      SliverPadding(
+        padding: EdgeInsets.symmetric(horizontal: 16.w),
+        sliver: SliverList.builder(
+          itemCount: posts.length,
+          itemBuilder: (context, index) {
+            final post = posts[index];
+            return SocialPostCard(
+              key: ValueKey(post.slug),
+              post: post,
+              isMyPost: post.isOwnPost == true,
+              onPinChanged: _setPinned,
+              onDelete: () => setState(
+                () => _posts = [
+                  for (final item in _posts!)
+                    if (item.slug != post.slug) item,
+                ],
+              ),
+              onEdited: (updated) => setState(
+                () => _posts = [
+                  for (final item in _posts!)
+                    item.slug == updated.slug ? updated : item,
+                ],
+              ),
+            );
+          },
         ),
       ),
-    );
+      if (_loadingMorePosts)
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(
+              child: CircularProgressIndicator(color: AppColor.c2196F3),
+            ),
+          ),
+        ),
+    ];
   }
-}
-
-// ── Helpers & sub-widgets ────────────────────────────────────────────────────
-
-class _SocialPost {
-  final String avatar;
-  final String clubName;
-  final String time;
-  final String title;
-  final String content;
-  final String link;
-  final int likes;
-  final int comments;
-
-  const _SocialPost({
-    required this.avatar,
-    required this.clubName,
-    required this.time,
-    required this.title,
-    required this.content,
-    required this.link,
-    required this.likes,
-    required this.comments,
-  });
 }
 
 // ── Social icon round button ─────────────────────────────────────────────────
@@ -659,152 +960,6 @@ class _TopicChip extends StatelessWidget {
           color: Colors.white.withValues(alpha: 0.75),
           fontSize: 12.sp,
         ),
-      ),
-    );
-  }
-}
-
-// ── Feed post card ───────────────────────────────────────────────────────────
-class _FeedPostCard extends StatelessWidget {
-  final _SocialPost post;
-
-  const _FeedPostCard({required this.post});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: EdgeInsets.fromLTRB(16.w, 0, 16.w, 14.h),
-      padding: EdgeInsets.all(14.w),
-      decoration: BoxDecoration(
-        color: const Color(0xFF131E30),
-        borderRadius: BorderRadius.circular(16.r),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header row
-          Row(
-            children: [
-              Container(
-                width: 40.w,
-                height: 40.w,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  image: DecorationImage(
-                    image: AssetImage(post.avatar),
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              ),
-              SizedBox(width: 10.w),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      post.clubName,
-                      style: TextFontStyle.textStyle14InterW500.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13.sp,
-                      ),
-                    ),
-                    SizedBox(height: 2.h),
-                    Text(
-                      post.time,
-                      style: TextFontStyle.textStyle14InterW400.copyWith(
-                        color: Colors.white.withValues(alpha: 0.45),
-                        fontSize: 11.sp,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-
-          SizedBox(height: 12.h),
-
-          // Title
-          Text(
-            post.title,
-            style: TextFontStyle.textStyle16InterW600.copyWith(
-              color: Colors.white,
-              fontSize: 15.sp,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-
-          SizedBox(height: 6.h),
-
-          // Content
-          Text(
-            post.content,
-            style: TextFontStyle.textStyle14InterW400.copyWith(
-              color: Colors.white.withValues(alpha: 0.75),
-              fontSize: 13.sp,
-              height: 1.5,
-            ),
-          ),
-
-          SizedBox(height: 10.h),
-
-          // Link
-          Row(
-            children: [
-              Icon(Icons.link, color: AppColor.c2196F3, size: 18.sp),
-              SizedBox(width: 6.w),
-              Expanded(
-                child: Text(
-                  post.link,
-                  style: TextFontStyle.textStyle14InterW400.copyWith(
-                    color: AppColor.c2196F3,
-                    fontSize: 12.sp,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-
-          SizedBox(height: 14.h),
-
-          // Footer
-          Row(
-            children: [
-              Icon(Icons.favorite, color: Colors.redAccent, size: 18.sp),
-              SizedBox(width: 5.w),
-              Text(
-                '${post.likes}',
-                style: TextFontStyle.textStyle14InterW400.copyWith(
-                  color: Colors.white.withValues(alpha: 0.65),
-                  fontSize: 13.sp,
-                ),
-              ),
-              SizedBox(width: 20.w),
-              Icon(
-                Icons.chat_bubble_outline_rounded,
-                color: Colors.white.withValues(alpha: 0.65),
-                size: 18.sp,
-              ),
-              SizedBox(width: 5.w),
-              Text(
-                '${post.comments}',
-                style: TextFontStyle.textStyle14InterW400.copyWith(
-                  color: Colors.white.withValues(alpha: 0.65),
-                  fontSize: 13.sp,
-                ),
-              ),
-              const Spacer(),
-              Image.asset(
-                'assets/images/share.png',
-                width: 20.w,
-                height: 20.w,
-                color: Colors.white.withValues(alpha: 0.65),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

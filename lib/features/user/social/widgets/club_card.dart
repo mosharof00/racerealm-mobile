@@ -3,9 +3,11 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
+import 'package:aarongonzales01/features/moderation/moderation_api.dart';
+import 'package:aarongonzales01/features/user/club_details/data/club_api.dart';
 import 'package:aarongonzales01/features/user/club_details/presentation/club_details_screen.dart';
 import 'package:aarongonzales01/features/user/social/model/get_club_list_model.dart';
-import 'package:aarongonzales01/networks/api_acess.dart';
+import 'package:aarongonzales01/helpers/toast.dart';
 
 class ClubCard extends StatefulWidget {
   final Club club;
@@ -17,18 +19,66 @@ class ClubCard extends StatefulWidget {
 }
 
 class _ClubCardState extends State<ClubCard> {
-  late bool _isJoined;
+  late Membership _membership;
+  late int _members;
+  bool _busy = false;
 
   @override
   void initState() {
     super.initState();
-    _isJoined = widget.club.isJoined ?? false;
+    _sync();
   }
 
   @override
   void didUpdateWidget(covariant ClubCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _isJoined = widget.club.isJoined ?? false;
+    if (oldWidget.club != widget.club) _sync();
+  }
+
+  void _sync() {
+    _membership = Membership.from(
+      joined: widget.club.isJoined ?? false,
+      pending: widget.club.isPending ?? false,
+    );
+    _members = widget.club.totalMembers ?? 0;
+  }
+
+  void _applyMembership(Membership membership) {
+    if (!mounted) return;
+    setState(() {
+      _members +=
+          (membership == Membership.member ? 1 : 0) -
+          (_membership == Membership.member ? 1 : 0);
+      _membership = membership;
+    });
+  }
+
+  Future<void> _toggleMembership() async {
+    final slug = widget.club.slug;
+    if (slug == null || _busy) return;
+    if (_membership == Membership.member &&
+        !await confirmLeaveClub(context, widget.club.name ?? 'this club')) {
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final before = _membership;
+      final membership = await ClubApi.instance.toggleMembership(slug);
+      _applyMembership(membership);
+      ToastUtil.showShortToast(switch (membership) {
+        Membership.pending => 'Request sent. The club owner will review it.',
+        Membership.member => 'You joined ${widget.club.name ?? 'the club'}.',
+        _ => before == Membership.pending
+            ? 'Request cancelled.'
+            : 'You left ${widget.club.name ?? 'the club'}.',
+      });
+    } catch (error) {
+      ToastUtil.showShortToast(
+        moderationErrorMessage(error, 'Could not update your membership.'),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   ImageProvider _getImageProvider(String? path) {
@@ -48,23 +98,13 @@ class _ClubCardState extends State<ClubCard> {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: () async {
-        if (widget.club.slug != null) {
-          showDialog(
-            context: context,
-            barrierDismissible: false,
-            builder: (context) => const Center(
-              child: CircularProgressIndicator(color: AppColor.c2196F3),
-            ),
-          );
-          final model = await clubDetailsRxObj.getClubDetails(widget.club.slug!);
-          if (context.mounted) {
-            Navigator.pop(context); // Dismiss loading dialog
-            if (model != null) {
-              Get.to(() => ClubDetailsScreen(clubModel: model));
-            }
-          }
-        }
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        final slug = widget.club.slug;
+        if (slug == null) return;
+        Get.to(
+          () => ClubDetailsScreen(slug: slug, onMembership: _applyMembership),
+        );
       },
       child: Container(
         margin: EdgeInsets.only(bottom: 16.h),
@@ -117,7 +157,7 @@ class _ClubCardState extends State<ClubCard> {
                       ),
                       SizedBox(width: 4.w),
                       Text(
-                        '${widget.club.totalMembers ?? 0}',
+                        '$_members',
                         style: TextFontStyle.textStyle14InterW500.copyWith(
                           color: Colors.white,
                           fontSize: 13.sp,
@@ -172,30 +212,8 @@ class _ClubCardState extends State<ClubCard> {
                     width: double.infinity,
                     height: 40.h,
                     child: OutlinedButton(
-                      onPressed: () async {
-                        if (widget.club.slug != null) {
-                          showDialog(
-                            context: context,
-                            barrierDismissible: false,
-                            builder: (context) => const Center(
-                              child: CircularProgressIndicator(
-                                color: AppColor.c2196F3,
-                              ),
-                            ),
-                          );
-                          final res = await joinClubRxObj.joinClub(
-                            widget.club.slug!,
-                          );
-                          if (context.mounted) {
-                            Navigator.pop(context); // Dismiss loading dialog
-                            if (res != null && res.success == true) {
-                              setState(() {
-                                _isJoined = res.data?.isJoined ?? !_isJoined;
-                              });
-                            }
-                          }
-                        }
-                      },
+                      key: ValueKey('join-club-${widget.club.slug}'),
+                      onPressed: _busy ? null : _toggleMembership,
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(color: AppColor.c2196F3, width: 1.5),
                         shape: RoundedRectangleBorder(
@@ -203,7 +221,11 @@ class _ClubCardState extends State<ClubCard> {
                         ),
                       ),
                       child: Text(
-                        _isJoined ? 'Joined Club' : 'Join Club',
+                        switch (_membership) {
+                          Membership.none => 'Join Club',
+                          Membership.pending => 'Requested',
+                          _ => 'Joined Club',
+                        },
                         style: TextFontStyle.textStyle12UrbanistW600.copyWith(
                           color: AppColor.c2196F3,
                         ),

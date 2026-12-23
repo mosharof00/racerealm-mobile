@@ -72,3 +72,5 @@ until adb shell pm grant com.racerealm.app android.permission.POST_NOTIFICATIONS
 `integration_test/moderation_test.dart` also runs the same way. Another runner posts three times. The participant then reports one post, hides one, and blocks the runner from the third, and each post must leave the feed. Finally the participant unblocks the runner from **Blocked users**.
 
 `integration_test/social_test.dart` runs the same way. The participant likes another runner's post (the server must count the like), comments, replies, and deletes the comment with its reply. Then they create a post, edit it and delete it.
+
+`integration_test/club_detail_test.dart` runs the same way against the seeded **Local Run Club**. The participant opens the club from the Club tab, asks to join, cancels and asks again. The organizer approves through the API. The participant then joins and leaves the club challenge, posts in the club, and leaves the club. The run ends where it started, so it can be repeated.

@@ -93,6 +93,7 @@ class Club {
     int? totalMembers;
     Topic? topic;
     bool? isJoined;
+    bool? isPending;
 
     Club({
         this.slug,
@@ -103,6 +104,7 @@ class Club {
         this.totalMembers,
         this.topic,
         this.isJoined,
+        this.isPending,
     });
 
     Club copyWith({
@@ -139,6 +141,7 @@ class Club {
         totalMembers: json["total_members"],
         topic: json["topic"] == null ? null : Topic.fromJson(json["topic"]),
         isJoined: json["is_joined"],
+        isPending: json["is_pending"],
     );
 
     Map<String, dynamic> toJson() => {

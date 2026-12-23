@@ -24,6 +24,9 @@ class SocialPostCard extends StatefulWidget {
   final VoidCallback? onDelete;
   final ValueChanged<Post>? onEdited;
 
+  /// Set on a club's own feed: pins or unpins the post (club owners only).
+  final Future<void> Function(Post post, bool pin)? onPinChanged;
+
   /// False on the post's own details screen, where the comments are shown.
   final bool openDetailsOnComment;
 
@@ -34,6 +37,7 @@ class SocialPostCard extends StatefulWidget {
     this.isMyPost = false,
     this.onDelete,
     this.onEdited,
+    this.onPinChanged,
     this.openDetailsOnComment = true,
   });
 
@@ -250,6 +254,8 @@ class _SocialPostCardState extends State<SocialPostCard> {
                           widget.post.postCreator?.name ??
                           '',
                     );
+                  } else if (value == 'Pin' || value == 'Unpin') {
+                    await widget.onPinChanged?.call(widget.post, value == 'Pin');
                   } else if (value == 'Delete') {
                     await _delete();
                   } else if (value == 'Edit') {
@@ -269,8 +275,15 @@ class _SocialPostCardState extends State<SocialPostCard> {
                   size: 20.sp,
                 ),
                 itemBuilder: (context) {
+                  final pinItems = [
+                    if (widget.onPinChanged != null && widget.post.canPin == true)
+                      widget.post.isPinned == true
+                          ? _menuItem('Unpin', Icons.push_pin_outlined, 'Unpin from club')
+                          : _menuItem('Pin', Icons.push_pin, 'Pin to top of club'),
+                  ];
                   if (_isMine) {
                     return [
+                      ...pinItems,
                       PopupMenuItem(
                         value: 'Edit',
                         child: Row(
@@ -310,6 +323,7 @@ class _SocialPostCardState extends State<SocialPostCard> {
                     ];
                   }
                   return [
+                    ...pinItems,
                     _menuItem('Report', Icons.flag_outlined, 'Report post'),
                     _menuItem('Hide', Icons.visibility_off_outlined, 'Hide post'),
                     if (_authorUsername != null)
@@ -326,6 +340,23 @@ class _SocialPostCardState extends State<SocialPostCard> {
           ),
 
           SizedBox(height: 12.h),
+
+          if (widget.post.isPinned == true) ...[
+            Row(
+              children: [
+                Icon(Icons.push_pin, size: 14.sp, color: AppColor.c2196F3),
+                SizedBox(width: 4.w),
+                Text(
+                  'Pinned',
+                  style: TextFontStyle.textStyle14InterW500.copyWith(
+                    color: AppColor.c2196F3,
+                    fontSize: 12.sp,
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: 8.h),
+          ],
 
           // ── Text Content ─────────────────────────────────────────────
           Text(

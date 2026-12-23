@@ -112,12 +112,6 @@ import 'package:aarongonzales01/features/user/social/model/user_follow_model.dar
 import 'package:aarongonzales01/features/user/social/data/rx_get_following_feed_list/rx.dart';
 import 'package:aarongonzales01/features/user/social/data/rx_get_club_list/rx.dart';
 import 'package:aarongonzales01/features/user/social/model/get_club_list_model.dart';
-import 'package:aarongonzales01/features/user/social/data/rx_join_club/rx.dart';
-import 'package:aarongonzales01/features/user/social/model/join_club_model.dart';
-import 'package:aarongonzales01/features/user/social/data/rx_show_club/rx.dart';
-import 'package:aarongonzales01/features/user/social/model/show_club_model.dart';
-import 'package:aarongonzales01/features/user/club_details/data/rx_club_details/rx.dart';
-import 'package:aarongonzales01/features/user/club_details/model/club_details_model.dart';
 import 'package:aarongonzales01/features/organizer/promocodes/data/rx_create_promocode/rx.dart';
 import 'package:aarongonzales01/features/organizer/promocodes/data/rx_promo_code_list/rx.dart';
 import 'package:aarongonzales01/features/organizer/promocodes/model/promo_code_list_model.dart';
@@ -485,24 +479,6 @@ GetFollowingFeedListRx getFollowingFeedListRxObj = GetFollowingFeedListRx(
 GetClubListRx getClubListRxObj = GetClubListRx(
   empty: GetClubListModel(),
   dataFetcher: BehaviorSubject<GetClubListModel>(),
-);
-
-// ------------- Join Club Api Access -----------------//
-JoinClubRx joinClubRxObj = JoinClubRx(
-  empty: JoinClubModel(),
-  dataFetcher: BehaviorSubject<JoinClubModel>(),
-);
-
-// ------------- Show Club Api Access -----------------//
-ShowClubRx showClubRxObj = ShowClubRx(
-  empty: ShowClubModel(),
-  dataFetcher: BehaviorSubject<ShowClubModel>(),
-);
-
-// ------------- Club Details Api Access -----------------//
-ClubDetailsRx clubDetailsRxObj = ClubDetailsRx(
-  empty: ClubDetailsModel(),
-  dataFetcher: BehaviorSubject<ClubDetailsModel>(),
 );
 
 // ------------- Club Members List Api Access -----------------//
