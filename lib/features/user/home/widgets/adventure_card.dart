@@ -44,7 +44,7 @@ class AdventureCard extends StatelessWidget {
                       image: (adventure.coverUrl != null &&
                               adventure.coverUrl!.isNotEmpty)
                           ? NetworkImage(adventure.coverUrl!)
-                          : const AssetImage('assets/images/home_slider.png')
+                          : const AssetImage('assets/images/placeholder.jpg')
                               as ImageProvider,
                       fit: BoxFit.cover,
                     ),

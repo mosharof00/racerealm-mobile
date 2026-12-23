@@ -69,7 +69,7 @@ class _NNavbarOrganizerMenuState extends State<NavbarOrganizerMenu> {
                   _buildNavItem(
                     index: 1,
                     icon: 'assets/images/event.png',
-                    activeIcon: 'assets/images/event_selected.png',
+                    activeIcon: 'assets/images/event.png',
                     label: 'Events'.tr,
                   ),
                   _buildNavItem(

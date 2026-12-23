@@ -20,12 +20,30 @@ class RegisterVerifyForm extends StatefulWidget {
 class _RegisterVerifyFormState extends State<RegisterVerifyForm> {
   String _otpCode = "";
 
+  /// Set when the user asks for a new code; replaces the token from sign-up.
+  String? _resentOtpToken;
+
+  Future<void> _resendCode(String email, String otpToken) async {
+    if (email.isEmpty || otpToken.isEmpty) {
+      ToastUtil.showShortToast('Session expired. Please register again.');
+      return;
+    }
+    final resent = await resendOtpRxObj.resendOtpRx(
+      email: email,
+      otpToken: otpToken,
+    );
+    final newToken = resent?.data?.otpToken;
+    if (newToken != null && newToken.isNotEmpty && mounted) {
+      setState(() => _resentOtpToken = newToken);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final Map<String, dynamic>? args =
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
     final String email = args?['email'] ?? "";
-    final String otpToken = args?['otp_token'] ?? "";
+    final String otpToken = _resentOtpToken ?? args?['otp_token'] ?? "";
     return Container(
       width: double.infinity,
       height: double.infinity,
@@ -120,17 +138,29 @@ class _RegisterVerifyFormState extends State<RegisterVerifyForm> {
 
               // Resend Text
               Center(
-                child: GestureDetector(
-                  onTap: () {
-                    // Resend logic
-                  },
-                  child: Text(
-                    'Resend code',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 14.sp,
-                      fontWeight: FontWeight.w500,
-                    ),
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: resendOtpRxObj.isLoading,
+                  builder: (context, sending, child) => TextButton(
+                    onPressed: sending
+                        ? null
+                        : () => _resendCode(email, otpToken),
+                    child: sending
+                        ? SizedBox(
+                            height: 16.h,
+                            width: 16.h,
+                            child: const CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : Text(
+                            'Resend code',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 14.sp,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
                   ),
                 ),
               ),

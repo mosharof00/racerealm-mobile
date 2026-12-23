@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '/helpers/di.dart';
 import '../../constants/app_constants.dart';
 import '../endpoints.dart';
+import '/helpers/device_identity.dart';
 import '/helpers/session.dart';
 
 final class DioSingleton {
@@ -23,6 +24,7 @@ final class DioSingleton {
         NetworkConstants.ACCEPT: NetworkConstants.ACCEPT_TYPE,
         NetworkConstants.ACCEPT_LANGUAGE: appData.read(kKeyCountryCode) ?? "en",
         NetworkConstants.APP_KEY: NetworkConstants.APP_KEY_VALUE,
+        ...DeviceIdentity.headers,
       },
     );
     dio = Dio(options)..interceptors.add(TokenRefreshInterceptor());
@@ -39,6 +41,7 @@ final class DioSingleton {
         NetworkConstants.ACCEPT: NetworkConstants.ACCEPT_TYPE,
         NetworkConstants.ACCEPT_LANGUAGE: appData.read(kKeyLanguage) ?? "en",
         NetworkConstants.APP_KEY: NetworkConstants.APP_KEY_VALUE,
+        ...DeviceIdentity.headers,
         NetworkConstants.AUTHORIZATION: "Bearer $auth",
       },
       connectTimeout: const Duration(milliseconds: 100000),
@@ -58,6 +61,7 @@ final class DioSingleton {
         NetworkConstants.ACCEPT: NetworkConstants.ACCEPT_TYPE,
         NetworkConstants.ACCEPT_LANGUAGE: countryCode,
         NetworkConstants.APP_KEY: NetworkConstants.APP_KEY_VALUE,
+        ...DeviceIdentity.headers,
         NetworkConstants.AUTHORIZATION:
             "Bearer ${appData.read(kKeyAccessToken)} ",
       },
@@ -145,6 +149,7 @@ class TokenRefreshInterceptor extends QueuedInterceptor {
           headers: {
             NetworkConstants.ACCEPT: NetworkConstants.ACCEPT_TYPE,
             NetworkConstants.APP_KEY: NetworkConstants.APP_KEY_VALUE,
+            ...DeviceIdentity.headers,
           },
         ),
       );

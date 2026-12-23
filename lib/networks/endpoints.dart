@@ -54,6 +54,9 @@ final class Endpoints {
   static String readNotification(String id) => "/user/notifications/$id/read";
   static String readAllNotifications() => "/user/notifications/read-all";
   static String deleteNotification(String id) => "/user/notifications/$id";
+  static String signedInDevices() => "/user/devices";
+  static String signOutDevice(int id) => "/user/devices/$id";
+  static String signOutAllDevices() => "/user/devices/sign-out-all";
 
   static String shopCategories() => "/v1/shop/categories";
   static String startRace(String slug) => "/v1/events/$slug/race/start";

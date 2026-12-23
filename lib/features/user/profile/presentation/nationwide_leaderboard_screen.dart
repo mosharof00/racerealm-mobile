@@ -61,7 +61,7 @@ class _NationwideLeaderboardScreenState
       'miles': '4.2 miles',
       'location': 'Canada',
       'flag': '🇨🇦',
-      'avatar': 'assets/images/user_img.png',
+      'avatar': 'assets/images/profile.png',
       'pace': '7:08 / mile',
       'calories': '290 kcal',
       'time': '29 Min 56 Sec',

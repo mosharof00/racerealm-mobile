@@ -56,3 +56,15 @@ Use the iPhone simulator device ID and `127.0.0.1` for iOS. Use only the synthet
 To exercise storage across two separate app launches, add `--no-uninstall --dart-define=RACE_REALM_TIMING_PHASE=save` to the first run. Run the same command with `RACE_REALM_TIMING_PHASE=resume` on the same device using the same app ID and local API URL. This fixture drops API requests and selected server responses to verify offline capture and replay.
 
 For the results workflow, run the same command with `integration_test/race_results_test.dart` on Android against a fresh demo database. The test creates and publishes results for the synthetic Local Android 5K event.
+
+## Push notification check
+
+Push needs the Firebase config files from the project's Firebase console: `android/app/google-services.json` and `ios/Runner/GoogleService-Info.plist`. Both are kept out of git, and the iOS build fails without the plist. The backend needs `FIREBASE_CREDENTIALS` pointing at a service-account key for the same Firebase project, plus a running `php artisan queue:work`.
+
+On an Android emulator with Google Play, or on a phone, run `integration_test/push_notifications_test.dart` the same way as the race timer test against a database seeded with `LocalRaceDemoSeeder`. The test signs in as the demo participant, leaves and rejoins Local Android 5K, and waits for the real "Event Registration Confirmed" push and its entry in the notification list. It cannot answer Android's notification permission prompt. Grant the permission as soon as the test installs the app:
+
+```sh
+until adb shell pm grant com.racerealm.app android.permission.POST_NOTIFICATIONS 2>/dev/null; do sleep 0.25; done
+```
+
+`integration_test/signed_in_devices_test.dart` runs the same way. It checks the signed-in devices list, signing out another device (its token must stop working at once), and **Sign out of all devices**.

@@ -4,6 +4,7 @@ import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
 import 'package:aarongonzales01/assets_helper/app_icons.dart';
 import 'package:aarongonzales01/assets_helper/app_images.dart';
+import 'package:aarongonzales01/common_widgets/custom_delete_account_widget.dart';
 import 'package:aarongonzales01/common_widgets/custom_logout_widget.dart';
 import 'package:aarongonzales01/features/organizer/profile/widgets/profile_app_bar.dart';
 import 'package:aarongonzales01/features/organizer/profile/widgets/security_settings_dialog.dart';
@@ -299,10 +300,7 @@ class _OrganiserProfileScreenState extends State<OrganiserProfileScreen> {
                     showDialog(
                       context: context,
                       barrierDismissible: true,
-                      builder: (context) => CustomLogoutWidget(
-                        subtitle: "Are you sure want to Delete Account",
-                        title: "Delete Account",
-                      ),
+                      builder: (context) => const CustomDeleteAccountWidget(),
                     );
                   },
                   icon: AppIcons.delete,

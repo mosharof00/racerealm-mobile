@@ -87,7 +87,7 @@ class _SocialScreenState extends State<SocialScreen> {
                             decoration: const BoxDecoration(
                               shape: BoxShape.circle,
                               image: DecorationImage(
-                                image: AssetImage('assets/images/user_img.png'),
+                                image: AssetImage('assets/images/profile.png'),
                                 fit: BoxFit.cover,
                               ),
                             ),

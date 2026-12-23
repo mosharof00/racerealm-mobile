@@ -6,7 +6,7 @@ final List<Post> dummyPosts = [
     slug: '1',
     postCreator: PostCreator(
       name: '🍀🍀Lucky🌸🌸',
-      avatar: 'assets/images/user_img.png',
+      avatar: 'assets/images/profile.png',
       isFollowing: true,
     ),
     createdAt: 'Posted 3m ago',

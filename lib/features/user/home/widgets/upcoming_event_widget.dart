@@ -109,7 +109,7 @@ class UpcomingEventsSection extends StatelessWidget {
                                                 event.coverUrl!.isNotEmpty)
                                             ? NetworkImage(event.coverUrl!)
                                             : const AssetImage(
-                                                    'assets/images/home_slider.png')
+                                                    'assets/images/placeholder.jpg')
                                                 as ImageProvider,
                                         fit: BoxFit.cover,
                                       ),

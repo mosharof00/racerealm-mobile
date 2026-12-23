@@ -22,7 +22,7 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
   String get _coverImage =>
       widget.clubModel?.data?.coverUrl ?? 'assets/images/cover_img.jpg';
   String get _clubAvatar =>
-      widget.clubModel?.data?.avatarUrl ?? 'assets/images/user_img.png';
+      widget.clubModel?.data?.avatarUrl ?? 'assets/images/placeholder.jpg';
   String get _clubName => widget.clubModel?.data?.name ?? 'The Racing Club';
   String get _location => widget.clubModel?.data?.location ?? 'Visalia, France';
   int get _members => widget.clubModel?.data?.totalMembers ?? 340;

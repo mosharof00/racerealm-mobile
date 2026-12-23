@@ -24,7 +24,7 @@ class _NoteDetailsScreenState extends State<NoteDetailsScreen> {
     const NoteCommentModel(
       id: '1',
       userName: '🍀🍀Lucky🌸🌸',
-      userAvatar: 'assets/images/user_img.png',
+      userAvatar: 'assets/images/profile.png',
       timeAgo: '53m',
       content: 'Wow nice place💕💌',
     ),
@@ -45,14 +45,14 @@ class _NoteDetailsScreenState extends State<NoteDetailsScreen> {
     const NoteCommentModel(
       id: '4',
       userName: 'Leon🌸',
-      userAvatar: 'assets/images/user_img.png',
+      userAvatar: 'assets/images/profile.png',
       timeAgo: '24m',
       content: 'Wow nice 🎇🎉🔲',
     ),
     const NoteCommentModel(
       id: '5',
       userName: '🍀🍀Lucky🌸🌸',
-      userAvatar: 'assets/images/user_img.png',
+      userAvatar: 'assets/images/profile.png',
       timeAgo: '13m',
       content: 'Very nice player🎉🔲',
     ),
