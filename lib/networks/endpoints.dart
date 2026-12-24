@@ -160,6 +160,15 @@ final class Endpoints {
       'category': ?category,
     },
   ).toString();
+  static String walletOverview() => "/v1/organizer/wallet";
+  static String walletWithdraw() => "/v1/organizer/wallet/withdraw";
+  static String walletCancel(int withdrawalId) =>
+      "/v1/organizer/wallet/withdrawals/$withdrawalId/cancel";
+  static String walletTransactions({String status = 'all', int page = 1}) =>
+      Uri(
+        path: "/v1/organizer/wallet/transactions",
+        queryParameters: {'status': status, 'page': '$page', 'per_page': '15'},
+      ).toString();
   static String clubShow(String clubSlug) => "/v1/clubs/$clubSlug";
   static String createSocialFeed() => "/v1/posts";
   static String deleteSocialFeed(String postSlug) => "/v1/posts/$postSlug";

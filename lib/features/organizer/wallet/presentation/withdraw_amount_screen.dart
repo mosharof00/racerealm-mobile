@@ -1,10 +1,17 @@
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
+import 'package:aarongonzales01/features/moderation/moderation_api.dart';
 import 'package:aarongonzales01/features/organizer/profile/widgets/profile_app_bar.dart';
+import 'package:aarongonzales01/features/organizer/wallet/data/wallet_api.dart';
+import 'package:aarongonzales01/features/organizer/wallet/presentation/wallet_screen.dart';
+import 'package:aarongonzales01/features/organizer/wallet/widgets/balance_card.dart';
+import 'package:aarongonzales01/features/organizer/wallet/widgets/wallet_button.dart';
 import 'package:aarongonzales01/features/organizer/wallet/widgets/withdraw_request.dart';
 import 'package:aarongonzales01/helpers/all_routes.dart';
 import 'package:aarongonzales01/helpers/navigation_service.dart';
+import 'package:aarongonzales01/helpers/toast.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 class WithdrawAmountScreen extends StatefulWidget {
@@ -15,31 +22,64 @@ class WithdrawAmountScreen extends StatefulWidget {
 }
 
 class _WithdrawAmountScreenState extends State<WithdrawAmountScreen> {
-  final TextEditingController _amountController = TextEditingController(text: "1,000.00");
+  final TextEditingController _amountController = TextEditingController();
+  WalletOverview? _wallet = WalletApi.instance.lastOverview;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    super.dispose();
+  }
+
+  /// The balance may have changed since the wallet screen loaded it.
+  Future<void> _refresh() async {
+    try {
+      final wallet = await WalletApi.instance.overview();
+      if (mounted) setState(() => _wallet = wallet);
+    } catch (error) {
+      if (mounted && _wallet == null) {
+        setState(
+          () => _error = moderationErrorMessage(
+            error,
+            "Couldn't load your balance.",
+          ),
+        );
+      }
+    }
+  }
 
   void _handleNextTap() {
-    final cleanAmount = _amountController.text.replaceAll(',', '');
-    final amt = double.tryParse(cleanAmount);
-    if (amt == null || amt < 50.00) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: const Color(0xFF2D1214),
-          content: Text(
-            "Please enter an amount of \$50.00 or more.",
-            style: TextFontStyle.textStyle14InterW500.copyWith(color: const Color(0xFFE74C3C)),
-          ),
-        ),
-      );
+    final wallet = _wallet;
+    if (wallet == null) return;
+    final problem = withdrawAmountProblem(_amountController.text, wallet);
+    if (problem != null) {
+      ToastUtil.showShortToast(problem);
       return;
     }
-    
-    // Create the withdraw request and navigate to the Select Method Screen
-    final request = WithdrawRequest(amount: amt, method: "Bank Transfer");
+    FocusScope.of(context).unfocus();
+    final request = WithdrawRequest(
+      amount: parseAmount(_amountController.text),
+      method: "Bank Transfer",
+    );
     NavigationService.navigateTo(Routes.selectMethodScreen, arguments: request);
+  }
+
+  void _fillMax() {
+    final wallet = _wallet;
+    if (wallet == null) return;
+    _amountController.text = wallet.available.toStringAsFixed(2);
   }
 
   @override
   Widget build(BuildContext context) {
+    final wallet = _wallet;
     return Scaffold(
       backgroundColor: const Color(0xFF061115),
       appBar: ProfileAppBar(
@@ -57,83 +97,17 @@ class _WithdrawAmountScreenState extends State<WithdrawAmountScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Available Balance Card (No Withdraw Button)
-                    Container(
-                      width: double.infinity,
-                      padding: EdgeInsets.all(24.w),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(24.r),
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            Color(0xFF2196F3),
-                            Color(0xFF0A74DA),
-                          ],
-                        ),
+                    BalanceCard(wallet: wallet),
+                    if (wallet == null && _error != null)
+                      WalletMessage(
+                        text: _error!,
+                        action: "Try again",
+                        onAction: () {
+                          setState(() => _error = null);
+                          _refresh();
+                        },
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const SizedBox(width: 50),
-                              Expanded(
-                                child: Center(
-                                  child: Text(
-                                    "Available Balance",
-                                    style: TextFontStyle.textStyle14InterW500.copyWith(
-                                      color: const Color(0xCCFFFFFF),
-                                      fontSize: 12.sp,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Container(
-                                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
-                                decoration: BoxDecoration(
-                                  color: const Color(0x26FFFFFF),
-                                  borderRadius: BorderRadius.circular(100.r),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      "USD",
-                                      style: TextFontStyle.textStyle12UrbanistW600.copyWith(
-                                        color: Colors.white,
-                                        fontSize: 11.sp,
-                                      ),
-                                    ),
-                                    SizedBox(width: 4.w),
-                                    Icon(
-                                      Icons.keyboard_arrow_down,
-                                      color: Colors.white,
-                                      size: 14.sp,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          SizedBox(height: 12.h),
-                          Center(
-                            child: Text(
-                              "\$4,8500.00",
-                              style: TextFontStyle.textStyle24RobotoW600.copyWith(
-                                color: Colors.white,
-                                fontSize: 32.sp,
-                                fontWeight: FontWeight.bold,
-                   			  ),
-                			),
-              			  ),
-                        ],
-                      ),
-                    ),
                     SizedBox(height: 24.h),
-
-                    // Amount Label
                     Text(
                       "Amount",
                       style: TextFontStyle.textStyle14InterW500.copyWith(
@@ -143,118 +117,97 @@ class _WithdrawAmountScreenState extends State<WithdrawAmountScreen> {
                       ),
                     ),
                     SizedBox(height: 8.h),
-
-                    // Amount Input Field
                     TextField(
+                      key: const Key('withdraw-amount'),
                       controller: _amountController,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      style: TextFontStyle.textStyle14InterW500.copyWith(color: Colors.white),
-                      decoration: InputDecoration(
-                        hintText: "Enter amount",
-                        hintStyle: TextFontStyle.textStyle14InterW400.copyWith(color: Colors.white30),
-                        filled: true,
-                        fillColor: const Color(0xFF141C22),
-                        contentPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 18.h),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16.r),
-                          borderSide: const BorderSide(color: Color(0x0DFFFFFF)),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16.r),
-                          borderSide: const BorderSide(color: Color(0x0DFFFFFF)),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16.r),
-                          borderSide: const BorderSide(color: AppColor.c2196F3, width: 1.5),
-                        ),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
                       ),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                      ],
+                      style: TextFontStyle.textStyle14InterW500.copyWith(
+                        color: Colors.white,
+                      ),
+                      decoration:
+                          walletInputDecoration(
+                            wallet == null
+                                ? "Enter amount"
+                                : "Up to ${wallet.money(wallet.available)}",
+                          ).copyWith(
+                            prefixText: (wallet?.currency ?? "USD") == "USD"
+                                ? "\$ "
+                                : "${wallet!.currency} ",
+                            prefixStyle: TextFontStyle.textStyle14InterW500
+                                .copyWith(color: Colors.white54),
+                            suffixIcon: TextButton(
+                              onPressed: wallet == null ? null : _fillMax,
+                              child: Text(
+                                "Max",
+                                style: TextFontStyle.textStyle14InterW500
+                                    .copyWith(color: AppColor.c2196F3),
+                              ),
+                            ),
+                          ),
                     ),
                     SizedBox(height: 16.h),
-
-                    // Info box
-                    Container(
-                      width: double.infinity,
-                      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 18.h),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF141C22),
-                        borderRadius: BorderRadius.circular(16.r),
-                        border: Border.all(
-                          color: const Color(0x0DFFFFFF),
-                          width: 1.w,
+                    if (wallet != null && wallet.guidelines.isNotEmpty)
+                      Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 16.w,
+                          vertical: 18.h,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF141C22),
+                          borderRadius: BorderRadius.circular(16.r),
+                          border: Border.all(
+                            color: const Color(0x0DFFFFFF),
+                            width: 1.w,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            for (final (i, line) in wallet.guidelines.indexed)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  top: i == 0 ? 0 : 14.h,
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Icon(
+                                      i == 0
+                                          ? Icons.check_circle_outline
+                                          : Icons.info_outline,
+                                      color: AppColor.c2196F3,
+                                      size: 20.sp,
+                                    ),
+                                    SizedBox(width: 12.w),
+                                    Expanded(
+                                      child: Text(
+                                        line,
+                                        style: TextFontStyle
+                                            .textStyle14InterW400
+                                            .copyWith(
+                                              color: Colors.white70,
+                                              fontSize: 13.sp,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                      child: Column(
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.check_circle_outline,
-                                color: AppColor.c2196F3,
-                                size: 20.sp,
-                              ),
-                              SizedBox(width: 12.w),
-                              Expanded(
-                                child: Text(
-                                  "Minimum withdraw amount is \$50.00",
-                                  style: TextFontStyle.textStyle14InterW400.copyWith(
-                                    color: Colors.white70,
-                                    fontSize: 13.sp,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          SizedBox(height: 14.h),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.info_outline,
-                                color: AppColor.c2196F3,
-                                size: 20.sp,
-                              ),
-                              SizedBox(width: 12.w),
-                              Expanded(
-                                child: Text(
-                                  "withdraw requestts are useally procced within 1-3 buisenss days.",
-                                  style: TextFontStyle.textStyle14InterW400.copyWith(
-                                    color: Colors.white70,
-                                    fontSize: 13.sp,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
                   ],
                 ),
               ),
             ),
-            // Persistent Button at bottom
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
-              child: Container(
-                width: double.infinity,
-                height: 52.h,
-                decoration: BoxDecoration(
-                  color: AppColor.c2196F3,
-                  borderRadius: BorderRadius.circular(100.r),
-                ),
-                child: TextButton(
-                  onPressed: _handleNextTap,
-                  child: Text(
-                    "Next",
-                    style: TextFontStyle.textStyle16InterW600.copyWith(
-                      color: Colors.white,
-                      fontSize: 15.sp,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
+            WalletButton(
+              label: "Next",
+              onPressed: wallet == null ? null : _handleNextTap,
             ),
           ],
         ),

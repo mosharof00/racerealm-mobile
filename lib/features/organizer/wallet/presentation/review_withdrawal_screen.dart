@@ -1,20 +1,44 @@
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
+import 'package:aarongonzales01/features/moderation/moderation_api.dart';
 import 'package:aarongonzales01/features/organizer/profile/widgets/profile_app_bar.dart';
+import 'package:aarongonzales01/features/organizer/wallet/data/wallet_api.dart';
+import 'package:aarongonzales01/features/organizer/wallet/widgets/wallet_button.dart';
 import 'package:aarongonzales01/features/organizer/wallet/widgets/withdraw_request.dart';
 import 'package:aarongonzales01/helpers/all_routes.dart';
 import 'package:aarongonzales01/helpers/navigation_service.dart';
+import 'package:aarongonzales01/helpers/toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:intl/intl.dart';
 
-class ReviewWithdrawalScreen extends StatelessWidget {
+class ReviewWithdrawalScreen extends StatefulWidget {
   final WithdrawRequest request;
 
   const ReviewWithdrawalScreen({super.key, required this.request});
 
-  void _handleConfirmTap() {
-    NavigationService.navigateTo(Routes.withdrawSuccessScreen, arguments: request);
+  @override
+  State<ReviewWithdrawalScreen> createState() => _ReviewWithdrawalScreenState();
+}
+
+class _ReviewWithdrawalScreenState extends State<ReviewWithdrawalScreen> {
+  bool _submitting = false;
+
+  WithdrawRequest get request => widget.request;
+
+  Future<void> _handleConfirmTap() async {
+    if (_submitting) return;
+    setState(() => _submitting = true);
+    try {
+      await WalletApi.instance.withdraw(request);
+      if (!mounted) return;
+      NavigationService.navigateTo(Routes.withdrawSuccessScreen, arguments: request);
+    } catch (error) {
+      ToastUtil.showLongToast(
+        moderationErrorMessage(error, "Couldn't send your withdrawal request. Please try again."),
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   Widget _buildSectionHeader(String title) {
@@ -56,7 +80,8 @@ class ReviewWithdrawalScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String displayAmt = "\$${NumberFormat("#,##0.00").format(request.amount)}";
+    final currency = WalletApi.instance.lastOverview?.currency ?? "USD";
+    final String displayAmt = formatMoney(request.amount, currency);
 
     return Scaffold(
       backgroundColor: const Color(0xFF061115),
@@ -88,7 +113,7 @@ class ReviewWithdrawalScreen extends StatelessWidget {
                         children: [
                           _buildDetailRow("Amount", displayAmt),
                           SizedBox(height: 12.h),
-                          _buildDetailRow("Processing Fee :", "\$0.00"),
+                          _buildDetailRow("Processing Fee", formatMoney(0, currency)),
                           Padding(
                             padding: EdgeInsets.symmetric(vertical: 12.h),
                             child: Container(
@@ -174,7 +199,7 @@ class ReviewWithdrawalScreen extends StatelessWidget {
                                 _buildDetailRow("Routing Number", request.routingNumber ?? ""),
                                 if (request.swift != null && request.swift!.isNotEmpty) ...[
                                   SizedBox(height: 12.h),
-                                  _buildDetailRow("SWIFT/ IFWSC", request.swift!),
+                                  _buildDetailRow("SWIFT / IFSC", request.swift!),
                                 ],
                               ],
                             )
@@ -205,7 +230,7 @@ class ReviewWithdrawalScreen extends StatelessWidget {
                           SizedBox(width: 12.w),
                           Expanded(
                             child: Text(
-                              "Please review the details carefully. You cannot change these details later.",
+                              "Please check these details. Once sent, the request can't be changed. Contact support if something is wrong.",
                               style: TextFontStyle.textStyle14InterW400.copyWith(
                                 color: Colors.white70,
                                 fontSize: 13.sp,
@@ -219,28 +244,10 @@ class ReviewWithdrawalScreen extends StatelessWidget {
                 ),
               ),
             ),
-            // Persistent Button at bottom
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
-              child: Container(
-                width: double.infinity,
-                height: 52.h,
-                decoration: BoxDecoration(
-                  color: AppColor.c2196F3,
-                  borderRadius: BorderRadius.circular(100.r),
-                ),
-                child: TextButton(
-                  onPressed: _handleConfirmTap,
-                  child: Text(
-                    "Confirm Withdrawal",
-                    style: TextFontStyle.textStyle16InterW600.copyWith(
-                      color: Colors.white,
-                      fontSize: 15.sp,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
+            WalletButton(
+              label: "Confirm Withdrawal",
+              busy: _submitting,
+              onPressed: _handleConfirmTap,
             ),
           ],
         ),

@@ -1,11 +1,15 @@
-import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
 import 'package:aarongonzales01/features/organizer/profile/widgets/profile_app_bar.dart';
+import 'package:aarongonzales01/features/organizer/wallet/data/wallet_api.dart';
+import 'package:aarongonzales01/features/organizer/wallet/widgets/wallet_button.dart';
 import 'package:aarongonzales01/features/organizer/wallet/widgets/withdraw_request.dart';
 import 'package:aarongonzales01/helpers/all_routes.dart';
 import 'package:aarongonzales01/helpers/navigation_service.dart';
+import 'package:aarongonzales01/helpers/toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+
+final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
 class StripeDetailsScreen extends StatefulWidget {
   final WithdrawRequest request;
@@ -17,61 +21,29 @@ class StripeDetailsScreen extends StatefulWidget {
 }
 
 class _StripeDetailsScreenState extends State<StripeDetailsScreen> {
-  final TextEditingController _stripeEmailController = TextEditingController(text: "organizer@stripe.com");
+  late final TextEditingController _stripeEmailController =
+      TextEditingController(
+        text:
+            widget.request.stripeEmail ??
+            WalletApi.instance.lastOverview?.savedStripeEmail,
+      );
+
+  @override
+  void dispose() {
+    _stripeEmailController.dispose();
+    super.dispose();
+  }
 
   void _handleNextTap() {
-    if (_stripeEmailController.text.trim().isEmpty || !_stripeEmailController.text.contains('@')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: const Color(0xFF2D1214),
-          content: Text(
-            "Please enter a valid Stripe email address.",
-            style: TextFontStyle.textStyle14InterW500.copyWith(color: const Color(0xFFE74C3C)),
-          ),
-        ),
-      );
+    final email = _stripeEmailController.text.trim();
+    if (!_emailPattern.hasMatch(email)) {
+      ToastUtil.showShortToast("Enter the email of your Stripe account.");
       return;
     }
-
-    final updatedRequest = widget.request.copyWith(
-      stripeEmail: _stripeEmailController.text.trim(),
-    );
-
-    NavigationService.navigateTo(Routes.reviewWithdrawalScreen, arguments: updatedRequest);
-  }
-
-  Widget _buildTextFieldLabel(String label) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: 8.h),
-      child: Text(
-        label,
-        style: TextFontStyle.textStyle14InterW500.copyWith(
-          color: Colors.white70,
-          fontSize: 13.sp,
-        ),
-      ),
-    );
-  }
-
-  InputDecoration _inputDecoration(String hint) {
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: TextFontStyle.textStyle14InterW400.copyWith(color: Colors.white30),
-      filled: true,
-      fillColor: const Color(0xFF141C22),
-      contentPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 18.h),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16.r),
-        borderSide: const BorderSide(color: Color(0x0DFFFFFF)),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16.r),
-        borderSide: const BorderSide(color: Color(0x0DFFFFFF)),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16.r),
-        borderSide: const BorderSide(color: AppColor.c2196F3, width: 1.5),
-      ),
+    FocusScope.of(context).unfocus();
+    NavigationService.navigateTo(
+      Routes.reviewWithdrawalScreen,
+      arguments: widget.request.copyWith(stripeEmail: email),
     );
   }
 
@@ -94,40 +66,24 @@ class _StripeDetailsScreenState extends State<StripeDetailsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildTextFieldLabel("Stripe Email"),
+                    walletFieldLabel("Stripe Email"),
                     TextField(
+                      key: const Key('stripe-email'),
                       controller: _stripeEmailController,
                       keyboardType: TextInputType.emailAddress,
-                      style: TextFontStyle.textStyle14InterW500.copyWith(color: Colors.white),
-                      decoration: _inputDecoration("Enter stripe account email"),
+                      autocorrect: false,
+                      style: TextFontStyle.textStyle14InterW500.copyWith(
+                        color: Colors.white,
+                      ),
+                      decoration: walletInputDecoration(
+                        "Email of your Stripe account",
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
-            // Persistent Button at bottom
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
-              child: Container(
-                width: double.infinity,
-                height: 52.h,
-                decoration: BoxDecoration(
-                  color: AppColor.c2196F3,
-                  borderRadius: BorderRadius.circular(100.r),
-                ),
-                child: TextButton(
-                  onPressed: _handleNextTap,
-                  child: Text(
-                    "Review & Submit",
-                    style: TextFontStyle.textStyle16InterW600.copyWith(
-                      color: Colors.white,
-                      fontSize: 15.sp,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            WalletButton(label: "Review & Submit", onPressed: _handleNextTap),
           ],
         ),
       ),

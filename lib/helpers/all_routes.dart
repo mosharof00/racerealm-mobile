@@ -41,7 +41,6 @@ import 'package:aarongonzales01/features/organizer/profile/presentation/org_achi
 import 'package:aarongonzales01/features/organizer/profile/presentation/org_change_password_scren.dart';
 import 'package:aarongonzales01/features/organizer/profile/presentation/org_email_send_screen.dart';
 import 'package:aarongonzales01/features/organizer/profile/presentation/org_notification_setting_screen.dart';
-import 'package:aarongonzales01/features/organizer/profile/presentation/org_payout_screen.dart';
 import 'package:aarongonzales01/features/organizer/profile/presentation/organiser_profile_screen.dart';
 import 'package:aarongonzales01/features/organizer/race%20timer/offline/timing_session.dart';
 import 'package:aarongonzales01/features/organizer/race%20timer/presentation/offline_race_screen.dart';
@@ -82,7 +81,6 @@ final class Routes {
   static const String orgChangePasswordScren = '/orgChangePasswordScren';
   static const String forgetPasswordScreen = '/forgetPasswordScreen';
   static const String orgEmailSendScreen = '/orgEmailSendScreen';
-  static const String orgPayoutScreen = '/orgPayoutScreen';
   static const String organiserProfileScreen = '/organiserProfileScreen';
   static const String allRecentEventsScreen = '/allRecentEventsScreen';
   static const String detailsAndPublishScreen = '/detailsAndPublishScreen';
@@ -278,14 +276,6 @@ final class RouteGenerator {
                 settings: settings,
               )
             : CupertinoPageRoute(builder: (context) => OrgEmailSendScreen());
-
-      case Routes.orgPayoutScreen:
-        return Platform.isAndroid
-            ? _FadedTransitionRoute(
-                widget: OrgPayoutScreen(),
-                settings: settings,
-              )
-            : CupertinoPageRoute(builder: (context) => OrgPayoutScreen());
 
       case Routes.organiserProfileScreen:
         return Platform.isAndroid

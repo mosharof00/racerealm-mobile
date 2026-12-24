@@ -1,5 +1,8 @@
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
+import 'package:aarongonzales01/features/moderation/moderation_api.dart';
+import 'package:aarongonzales01/features/organizer/wallet/data/wallet_api.dart';
+import 'package:aarongonzales01/helpers/toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
@@ -9,13 +12,39 @@ class TransactionCard extends StatelessWidget {
   final String dateTime;
   final String status;
 
+  /// Where the money goes, e.g. "Chase Bank ••••9012".
+  final String? destination;
+
+  /// The admin's note, e.g. the reason a request was rejected.
+  final String? note;
+
+  /// Shows a "Cancel request" link when given.
+  final VoidCallback? onCancel;
+
   const TransactionCard({
     super.key,
     required this.amount,
     required this.method,
     required this.dateTime,
     required this.status,
+    this.destination,
+    this.note,
+    this.onCancel,
   });
+
+  factory TransactionCard.fromTransaction(
+    WalletTransaction t, {
+    void Function(WalletTransaction)? onCancel,
+  }) => TransactionCard(
+    key: ValueKey('transaction-${t.id}'),
+    amount: t.amountLabel,
+    method: t.method,
+    dateTime: t.date,
+    status: t.statusLabel,
+    destination: t.destination,
+    note: t.note,
+    onCancel: onCancel != null && t.canCancel ? () => onCancel(t) : null,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -30,6 +59,10 @@ class TransactionCard extends StatelessWidget {
       case 'pending':
         badgeBgColor = const Color(0xFF2B2109);
         badgeTextColor = const Color(0xFFF1C40F);
+        break;
+      case 'cancelled':
+        badgeBgColor = const Color(0x1AFFFFFF);
+        badgeTextColor = Colors.white54;
         break;
       case 'rejected':
       default:
@@ -118,7 +151,7 @@ class TransactionCard extends StatelessWidget {
                 ),
                 SizedBox(height: 6.h),
                 Text(
-                  method,
+                  [method, ?destination].join(" · "),
                   style: TextFontStyle.textStyle14InterW400.copyWith(
                     color: Colors.white54,
                     fontSize: 12.sp,
@@ -132,11 +165,89 @@ class TransactionCard extends StatelessWidget {
                     fontSize: 11.sp,
                   ),
                 ),
+                if (onCancel != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: onCancel,
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.only(top: 6.h),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(
+                        "Cancel request",
+                        style: TextFontStyle.textStyle14InterW500.copyWith(
+                          color: const Color(0xFFE74C3C),
+                          fontSize: 12.sp,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (note != null) ...[
+                  SizedBox(height: 6.h),
+                  Text(
+                    note!,
+                    style: TextFontStyle.textStyle14InterW400.copyWith(
+                      color: Colors.white70,
+                      fontSize: 12.sp,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
         ],
       ),
     );
+  }
+}
+
+/// Asks before cancelling [t], then cancels it. True when it was cancelled.
+Future<bool> confirmCancelWithdrawal(
+  BuildContext context,
+  WalletTransaction t,
+) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      backgroundColor: const Color(0xFF1B232A),
+      title: Text(
+        "Cancel this request?",
+        style: TextFontStyle.textStyle16InterW600.copyWith(color: Colors.white),
+      ),
+      content: Text(
+        "${t.amountLabel} goes back to your available balance. "
+        "You can send a new request at any time.",
+        style: TextFontStyle.textStyle14InterW400.copyWith(
+          color: Colors.white70,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text("Keep it"),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text(
+            "Cancel request",
+            style: TextStyle(color: Color(0xFFE74C3C)),
+          ),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true) return false;
+  try {
+    await WalletApi.instance.cancel(t.id);
+    ToastUtil.showShortToast("Request cancelled.");
+    return true;
+  } catch (error) {
+    ToastUtil.showShortToast(
+      moderationErrorMessage(error, "Couldn't cancel the request."),
+    );
+    return false;
   }
 }

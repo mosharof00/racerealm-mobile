@@ -83,3 +83,14 @@ adb shell pm grant com.racerealm.app android.permission.ACCESS_FINE_LOCATION
 ```
 
 `integration_test/race_search_test.dart` signs in as the participant and opens **Search races**. It searches by name (in any letter case), filters by Virtual and Physical, clears the search and opens a race.
+
+`integration_test/wallet_test.dart` signs in as the organizer and opens **Wallet**. The demo seeder's finished paid race, "Local Fall 10K", gives the organizer $120 to withdraw. The test does the following:
+
+- refuses an amount below the minimum
+- withdraws $50 by bank transfer
+- withdraws the rest to Stripe with **Max**
+- checks that **Withdraw** is refused at $0
+- cancels the Stripe request
+- checks the Pending tab
+
+At the end it cancels whatever it left pending, so the balance is back to $120 and the test can run again.
