@@ -6,6 +6,7 @@ import 'package:aarongonzales01/features/user/activity_summary/presentation/acti
 import 'package:aarongonzales01/features/user/profile/presentation/event_leaderboard_screen.dart';
 import 'package:aarongonzales01/features/user/profile/presentation/my_event_screen.dart';
 import 'package:aarongonzales01/features/user/profile/presentation/my_post_screen.dart';
+import 'package:aarongonzales01/features/user/shop/presentation/order_details_screen.dart';
 // import 'package:aarongonzales01/features/user/profile/presentation/nationwide_leaderboard_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -79,6 +80,15 @@ class ProfileMenuListWidget extends StatelessWidget {
                   MaterialPageRoute(builder: (context) => const MyPostScreen()),
                 );
               },
+        ),
+        _buildListItem(
+          title: "My orders",
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const MyOrdersScreen()),
+            );
+          },
         ),
         _buildListItem(
           title: "Achievements",

@@ -94,3 +94,13 @@ adb shell pm grant com.racerealm.app android.permission.ACCESS_FINE_LOCATION
 - checks the Pending tab
 
 At the end it cancels whatever it left pending, so the balance is back to $120 and the test can run again.
+
+`integration_test/shop_test.dart` signs in as the participant and buys from the shop. The demo seeder stocks "Finisher Tee" (sizes and colours, with large blue sold out) and "Race Realm Cap", and gives the participant 1000 points. Each re-seed restocks them and refills the points. The test does the following:
+
+- picks a size and colour; the sold-out combination can't be chosen
+- adds 2 tees to the cart
+- fills in the delivery address
+- pays with points
+- checks the confirmation, the points left and **My orders**
+
+Card payment needs Stripe test keys in the backend `.env` (`STRIPE_KEY`, `STRIPE_SECRET`). Without them, checkout offers points only.

@@ -99,8 +99,12 @@ class Datum {
     int? pointsPrice;
     String? featuredImageFullUrl;
     bool? isWishlisted;
+    String? type;
+    bool? isInCart;
 
     Datum({
+        this.type,
+        this.isInCart,
         this.name,
         this.slug,
         this.firstVariantSku,
@@ -145,6 +149,8 @@ class Datum {
         pointsPrice: json["points_price"],
         featuredImageFullUrl: json["featured_image_full_url"],
         isWishlisted: json["is_wishlisted"] ?? json["is_favorite"] ?? json["isWishlisted"],
+        type: json["type"],
+        isInCart: json["is_in_cart"],
     );
 
     Map<String, dynamic> toJson() => {

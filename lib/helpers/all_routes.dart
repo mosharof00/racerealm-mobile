@@ -396,12 +396,15 @@ final class RouteGenerator {
               );
 
       case Routes.productDetailsScreen:
+        final slug = settings.arguments as String;
         return Platform.isAndroid
             ? _FadedTransitionRoute(
-                widget: ProductDetailsScreen(),
+                widget: ProductDetailsScreen(slug: slug),
                 settings: settings,
               )
-            : CupertinoPageRoute(builder: (context) => ProductDetailsScreen());
+            : CupertinoPageRoute(
+                builder: (context) => ProductDetailsScreen(slug: slug),
+              );
 
       case Routes.cartScreen:
         return Platform.isAndroid

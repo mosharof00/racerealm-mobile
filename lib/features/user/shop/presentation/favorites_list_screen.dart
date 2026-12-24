@@ -202,6 +202,7 @@ class _FavoritesListScreenState extends State<FavoritesListScreen> {
                           onTap: () {
                             NavigationService.navigateTo(
                               Routes.productDetailsScreen,
+                              arguments: product.slug,
                             );
                           },
                           imageUrl: product.featuredImageFullUrl ?? "",

@@ -12,7 +12,9 @@ class ShopWidget extends StatefulWidget {
   final String points;
   final String price;
   final VoidCallback? onTap;
-  final VoidCallback? onAddToCart;
+  /// Adds the product to the cart; true when it was added.
+  final Future<bool> Function()? onAddToCart;
+  final bool initialInCart;
   final VoidCallback? onFavoriteTap;
   final bool initialFavorite;
 
@@ -27,6 +29,7 @@ class ShopWidget extends StatefulWidget {
     this.onFavoriteTap,
     this.onTap,
     this.initialFavorite = false,
+    this.initialInCart = false,
   });
 
   @override
@@ -34,7 +37,8 @@ class ShopWidget extends StatefulWidget {
 }
 
 class _ShopWidgetState extends State<ShopWidget> {
-  bool isAddedToCart = false;
+  late bool isAddedToCart = widget.initialInCart;
+  bool _adding = false;
   late bool isFavorite;
 
   @override
@@ -226,11 +230,16 @@ class _ShopWidgetState extends State<ShopWidget> {
             ),
             SizedBox(height: 12.h),
             GestureDetector(
-              onTap: () {
+              onTap: () async {
+                final add = widget.onAddToCart;
+                if (add == null || _adding) return;
+                setState(() => _adding = true);
+                final added = await add();
+                if (!mounted) return;
                 setState(() {
-                  isAddedToCart = !isAddedToCart;
+                  _adding = false;
+                  if (added) isAddedToCart = true;
                 });
-                widget.onAddToCart?.call();
               },
               child: Container(
                 width: double.infinity,

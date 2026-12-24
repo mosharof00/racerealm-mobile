@@ -376,7 +376,19 @@ final class Endpoints {
   }
 
 
-  static String makeWishList(String slug) => "/v1/wishlist/$slug";
+  static String makeWishList(String slug) =>
+      "/v1/wishlist/${Uri.encodeComponent(slug)}";
+  static String shopItem(String slug) =>
+      "/v1/shop/items/${Uri.encodeComponent(slug)}";
+  static String cart() => "/v1/cart";
+  static String cartItems() => "/v1/cart/items";
+  static String cartItem(String sku) =>
+      "/v1/cart/items/${Uri.encodeComponent(sku)}";
+  static String checkout() => "/v1/checkout";
+  static String confirmOrderPayment(String uid) =>
+      "/v1/orders/${Uri.encodeComponent(uid)}/confirm-payment";
+  static String orders({int page = 1}) => "/v1/orders?page=$page&per_page=15";
+  static String order(String uid) => "/v1/orders/${Uri.encodeComponent(uid)}";
 
   static String wishList({String? search, int? page, int? perPage}) {
     String endpoint = "/v1/wishlist";

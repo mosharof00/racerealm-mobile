@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'package:aarongonzales01/assets_helper/app_icons.dart';
+import 'package:aarongonzales01/features/moderation/moderation_api.dart';
 import 'package:aarongonzales01/features/organizer/profile/widgets/profile_app_bar.dart';
+import 'package:aarongonzales01/features/user/shop/data/shop_api.dart';
 import 'package:aarongonzales01/features/user/shop/model/product_list_model.dart';
 import 'package:aarongonzales01/features/user/shop/widgets/shop_category_and_search_widget.dart';
 import 'package:aarongonzales01/features/user/shop/widgets/shop_sweat_equity_widget.dart';
 import 'package:aarongonzales01/features/user/shop/widgets/shop_widget.dart';
 import 'package:aarongonzales01/helpers/all_routes.dart';
 import 'package:aarongonzales01/helpers/navigation_service.dart';
+import 'package:aarongonzales01/helpers/toast.dart';
 import 'package:aarongonzales01/helpers/ui_helpers.dart';
 import 'package:aarongonzales01/networks/api_acess.dart';
 import 'package:flutter/material.dart';
@@ -68,6 +71,33 @@ class _ShopScreenState extends State<ShopScreen> {
       });
       _fetchProducts();
     });
+  }
+
+  Future<void> _openProduct(String? slug) async {
+    if (slug == null) return;
+    await NavigationService.navigateTo(
+      Routes.productDetailsScreen,
+      arguments: slug,
+    );
+  }
+
+  /// Simple products go straight to the cart; others need a choice first.
+  Future<bool> _addToCart(Datum product) async {
+    final sku = product.firstVariantSku;
+    if (product.type == 'variable' || sku == null || sku.isEmpty) {
+      await _openProduct(product.slug);
+      return false;
+    }
+    try {
+      await ShopApi.instance.add(sku, 1);
+      ToastUtil.showShortToast("Added to your cart.");
+      return true;
+    } catch (error) {
+      ToastUtil.showShortToast(
+        moderationErrorMessage(error, "Couldn't add this to your cart."),
+      );
+      return false;
+    }
   }
 
   Widget _buildShimmerGrid() {
@@ -170,9 +200,9 @@ class _ShopScreenState extends State<ShopScreen> {
                           slug: product.slug,
                           initialFavorite: wishListRxObj.isWishlisted(product.slug) ||
                               (product.isWishlisted ?? false),
-                          onTap: () {
-                            NavigationService.navigateTo(Routes.productDetailsScreen);
-                          },
+                          onTap: () => _openProduct(product.slug),
+                          initialInCart: product.isInCart ?? false,
+                          onAddToCart: () => _addToCart(product),
                           imageUrl: product.featuredImageFullUrl ?? "",
                           title: product.name ?? "",
                           points: product.pointsPrice != null ? "${product.pointsPrice}" : "0",

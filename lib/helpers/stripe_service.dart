@@ -14,7 +14,7 @@ final class StripeService {
   Future<bool> presentStripePaymentSheet({
     required String clientSecret,
     String? publishableKey,
-    String merchantDisplayName = "Aaron Gonzales",
+    String merchantDisplayName = "Race Realm",
   }) async {
     try {
       final providedKey = publishableKey?.trim();
