@@ -40,24 +40,15 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   final _descriptionController = TextEditingController();
   final _pin = ValueNotifier<EventPin?>(null);
   final _distanceController = TextEditingController();
-  final _accessCodeController = TextEditingController();
 
-  // Ticketing Controllers
-  final _ticketNameController = TextEditingController();
-  final _ticketPriceController = TextEditingController();
-  final _totalQuantityController = TextEditingController(text: '10');
-  final _maxPerUserController = TextEditingController(text: '10');
-  final _minPerUserController = TextEditingController(text: '1');
+  // One card per ticket on the tickets step.
+  final List<TicketDraft> _tickets = [TicketDraft()];
 
   // Validity & Timing State
   bool _isRecurring = true;
   List<String> selectedDays = ["Mon", "Wed"];
   final List<String> _days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-  bool isPaid = true;
-  bool ticketAccessibilityOpen = true;
-  bool free = false;
-  bool accessCode = false;
   bool _autoAssignRaceBib = true;
   String _visibility = 'Public';
   XFile? _profileImage;
@@ -67,7 +58,9 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   void dispose() {
     _pin.dispose();
     _distanceController.dispose();
-    _accessCodeController.dispose();
+    for (final ticket in _tickets) {
+      ticket.dispose();
+    }
     super.dispose();
   }
 
@@ -76,17 +69,10 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     final basics = eventFormProblem(
       title: _titleController.text,
       distanceKm: _distanceController.text,
-      accessCodeOn: false,
-      accessCode: '',
     );
     if (basics != null) return (basics, 0);
     if (upToStep < 1) return null;
-    final ticket = eventFormProblem(
-      title: 'ok',
-      distanceKm: '',
-      accessCodeOn: accessCode,
-      accessCode: _accessCodeController.text,
-    );
+    final ticket = ticketProblem(_tickets);
     if (ticket != null) return (ticket, 1);
     if (upToStep < 3) return null;
     final schedule = _dateTimeKey.currentState;
@@ -186,21 +172,8 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       distanceController: _distanceController,
                     ),
                     EventTicketsPart(
-                      isPaid: isPaid,
-                      free: free,
-                      ticketAccessibilityOpen: ticketAccessibilityOpen,
-                      accessCode: accessCode,
-                      accessCodeController: _accessCodeController,
-                      ticketNameController: _ticketNameController,
-                      ticketPriceController: _ticketPriceController,
-                      totalQuantityController: _totalQuantityController,
-                      minPerUserController: _minPerUserController,
-                      maxPerUserController: _maxPerUserController,
-                      onFreeChanged: (v) => setState(() => free = v),
-                      onAccessibilityChanged: (v) =>
-                          setState(() => ticketAccessibilityOpen = v),
-                      onAccessCodeChanged: (v) =>
-                          setState(() => accessCode = v),
+                      tickets: _tickets,
+                      onChanged: () => setState(() {}),
                     ),
                     AttendeeInformationPart(key: _attendeeInfoKey),
                     DateTimePart(
@@ -314,8 +287,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
       location: _locationController.text,
       pin: _pin.value,
       distanceKm: _distanceController.text,
-      accessCodeOn: accessCode,
-      accessCode: _accessCodeController.text,
     );
     formDataMap["description"] = _descriptionController.text.trim();
 
@@ -344,16 +315,8 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     formDataMap["auto_assign_race_bib"] = _autoAssignRaceBib ? "true" : "false";
     formDataMap["event_visibility"] = _visibility.toLowerCase();
 
-    // 4. Ticketing Info
-    formDataMap["is_free"] = free ? "true" : "false";
-    formDataMap["ticket_accessibility_open"] = ticketAccessibilityOpen
-        ? "true"
-        : "false";
-    formDataMap["ticket_name"] = _ticketNameController.text.trim();
-    formDataMap["ticket_price"] = _ticketPriceController.text.trim();
-    formDataMap["ticket_total_quantity"] = _totalQuantityController.text.trim();
-    formDataMap["min_per_user"] = _minPerUserController.text.trim();
-    formDataMap["max_per_user"] = _maxPerUserController.text.trim();
+    // 4. Tickets
+    addTicketFields(formDataMap, _tickets);
 
     // 5. Preset Questions (Attendee info)
     for (var q in attendeeInfoState.questions) {

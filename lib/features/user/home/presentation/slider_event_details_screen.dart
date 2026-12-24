@@ -4,6 +4,8 @@ import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
 import 'package:aarongonzales01/common_widgets/custom_back_button.dart';
 import 'package:aarongonzales01/features/organizer/events/event_form_values.dart';
+import 'package:aarongonzales01/features/moderation/moderation_api.dart';
+import 'package:aarongonzales01/features/user/home/data/race_search_api.dart';
 import 'package:aarongonzales01/features/user/home/join_event_logic.dart';
 import 'package:aarongonzales01/features/user/home/model/slider_event_details_model.dart';
 import 'package:aarongonzales01/features/user/home/widgets/join_event_sheets.dart';
@@ -55,6 +57,49 @@ class _SliderEventDetailsScreenState extends State<SliderEventDetailsScreen> {
   Future<void> _onRefresh() async {
     if (_slug.isNotEmpty) {
       await sliderEventDetailRxObj.fetchSliderEventDetail(_slug);
+    }
+  }
+
+  /// Leaves the event after confirming. The server refuses paid entries
+  /// and says to contact the organizer, which is shown as is.
+  Future<void> _leaveEvent(Data eventData) async {
+    if (_joinBusy.value || _slug.isEmpty) return;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF101B20),
+        title: Text(
+          "Leave ${eventData.title ?? 'this event'}?",
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+        ),
+        content: const Text(
+          "Your place and bib number will be given up.",
+          style: TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text("Stay"),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text("Leave", style: TextStyle(color: Colors.redAccent)),
+          ),
+        ],
+      ),
+    );
+    if (leave != true) return;
+    _joinBusy.value = true;
+    try {
+      await RaceSearchApi.instance.leave(_slug);
+      ToastUtil.showShortToast("You left this event.");
+      await _onRefresh();
+    } catch (error) {
+      ToastUtil.showShortToast(
+        moderationErrorMessage(error, "Couldn't leave the event. Try again."),
+      );
+    } finally {
+      _joinBusy.value = false;
     }
   }
 
@@ -824,6 +869,18 @@ class _SliderEventDetailsScreenState extends State<SliderEventDetailsScreen> {
                               color: const Color(0xFF00E676),
                               fontSize: 16.sp,
                               fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          SizedBox(width: 12.w),
+                          TextButton(
+                            onPressed: () => _leaveEvent(eventData),
+                            child: Text(
+                              "Leave",
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 14.sp,
+                                decoration: TextDecoration.underline,
+                              ),
                             ),
                           ),
                         ],

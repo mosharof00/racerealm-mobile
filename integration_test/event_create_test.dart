@@ -169,6 +169,19 @@ void main() {
     FocusManager.instance.primaryFocus?.unfocus();
     await settle(3);
 
+    // A second, paid ticket.
+    await tester.ensureVisible(find.text('Add ticket'));
+    await settle(2);
+    await tapText(tester, 'Add ticket');
+    await settle(3);
+    await tester.ensureVisible(field('e.g. Early bird'));
+    await tester.enterText(field('e.g. Early bird'), 'VIP');
+    await tester.ensureVisible(field('25'));
+    await tester.enterText(field('25'), '40');
+    await tester.pump();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await settle(3);
+
     await tapText(tester, 'Next attendee');
     await settle(3);
     await tapText(tester, 'Next');
@@ -205,6 +218,11 @@ void main() {
     expect(data['location_name'], 'Visalia, CA');
     expect(data['tickets'][0]['access_code_enabled'], isTrue);
     expect(data['tickets'][0]['access_code'], 'HARBOR10');
+    expect(data['tickets'], hasLength(2));
+    expect(data['tickets'][1]['name'], 'VIP');
+    expect(double.parse('${data['tickets'][1]['price']}'), 40);
+    expect(data['tickets'][1]['is_free'], isFalse);
+    final ticketIds = [for (final t in data['tickets'] as List) t['id']];
     final slug = data['slug'] as String;
 
     // Save it unchanged from the edit screen: nothing may be overwritten.
@@ -243,6 +261,7 @@ void main() {
     expect(double.parse('${data['latitude']}'), closeTo(36.3302, 0.001));
     expect(double.parse('${data['distance_meters']}'), 10000);
     expect(data['tickets'][0]['access_code'], 'HARBOR10');
+    expect([for (final t in data['tickets'] as List) t['id']], ticketIds);
 
     // A participant needs the code to join.
     final runnerLogin = await pumpUntil(
@@ -282,10 +301,17 @@ void main() {
     );
     expect(withCode.statusCode, 200, reason: '${withCode.data}');
 
-    await pumpUntil(
+    // Clean up: the runner leaves (a free ticket), then the event goes.
+    final left = await pumpUntil(
+      tester,
+      api.post('/v1/events/$slug/leave', options: asRunner),
+    );
+    expect(left.statusCode, 200, reason: '${left.data}');
+    final deleted = await pumpUntil(
       tester,
       api.delete('/v1/events/$slug', options: asOrganizer),
     );
+    expect(deleted.statusCode, 200, reason: '${deleted.data}');
     await appData.write(kKeyIsLoggedIn, false);
     await tester.pump(const Duration(seconds: 3));
   });

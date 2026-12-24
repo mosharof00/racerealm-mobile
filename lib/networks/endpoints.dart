@@ -139,6 +139,27 @@ final class Endpoints {
   static String eventDetails(String eventSlug) => "/v1/events/$eventSlug";
   static String updateEvent(String eventSlug) => "/v1/events/$eventSlug";
   static String deleteEvent(String eventSlug) => "/v1/events/$eventSlug";
+  static String duplicateEvent(String eventSlug) =>
+      "/v1/events/$eventSlug/duplicate";
+  static String exportEventParticipants(String eventSlug) =>
+      "/v1/events/$eventSlug/participants/export";
+  static String leaveEvent(String eventSlug) => "/v1/events/$eventSlug/leave";
+  static String discoverEvents({
+    String query = '',
+    String? type,
+    String? category,
+    int page = 1,
+  }) => Uri(
+    path: "/v1/events",
+    queryParameters: {
+      'scope': 'discover',
+      'per_page': '15',
+      'page': '$page',
+      if (query.trim().isNotEmpty) 'query': query.trim(),
+      'type': ?type,
+      'category': ?category,
+    },
+  ).toString();
   static String clubShow(String clubSlug) => "/v1/clubs/$clubSlug";
   static String createSocialFeed() => "/v1/posts";
   static String deleteSocialFeed(String postSlug) => "/v1/posts/$postSlug";

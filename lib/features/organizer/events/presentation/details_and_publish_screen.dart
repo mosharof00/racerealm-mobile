@@ -13,6 +13,10 @@ import 'package:aarongonzales01/features/organizer/events/model/event_details_mo
 import 'package:aarongonzales01/helpers/dateuitl.dart';
 import 'package:aarongonzales01/helpers/all_routes.dart';
 import 'package:aarongonzales01/helpers/navigation_service.dart';
+import 'package:aarongonzales01/features/moderation/moderation_api.dart';
+import 'package:aarongonzales01/features/organizer/events/data/event_actions_api.dart';
+import 'package:aarongonzales01/helpers/toast.dart';
+import 'package:share_plus/share_plus.dart';
 
 class DetailsAndPublishScreen extends StatefulWidget {
   const DetailsAndPublishScreen({super.key});
@@ -110,7 +114,7 @@ class _DetailsAndPublishScreenState extends State<DetailsAndPublishScreen> {
                   }
                 }
 
-                final eventUrl = "https://racerealm.com/events/${event.slug}";
+                final eventUrl = event.shareLink ?? "";
 
                 return Container(
                   height: double.infinity,
@@ -150,6 +154,7 @@ class _DetailsAndPublishScreenState extends State<DetailsAndPublishScreen> {
                                 size: 24.sp,
                               ),
                             ),
+                            _EventMoreMenu(event: event),
                           ],
                         ),
                         UIHelper.verticalSpace(25.h),
@@ -429,9 +434,12 @@ class _DetailsAndPublishScreenState extends State<DetailsAndPublishScreen> {
                             ),
                             UIHelper.horizontalSpace(10.w),
                             GestureDetector(
-                              onTap: () {
-                                // Add share logic if needed
-                              },
+                              onTap: eventUrl.isEmpty
+                                  ? null
+                                  : () => Share.share(
+                                      '${event.title ?? 'Join my race'}\n$eventUrl',
+                                      subject: event.title,
+                                    ),
                               child: Container(
                                 padding: EdgeInsets.all(12.w),
                                 decoration: BoxDecoration(
@@ -456,6 +464,94 @@ class _DetailsAndPublishScreenState extends State<DetailsAndPublishScreen> {
           },
         ),
       ),
+    );
+  }
+}
+
+/// Duplicate the event, or export its runners as CSV.
+class _EventMoreMenu extends StatefulWidget {
+  const _EventMoreMenu({required this.event});
+
+  final Data event;
+
+  @override
+  State<_EventMoreMenu> createState() => _EventMoreMenuState();
+}
+
+class _EventMoreMenuState extends State<_EventMoreMenu> {
+  bool _busy = false;
+
+  Future<void> _run(String action) async {
+    final slug = widget.event.slug;
+    if (slug == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      if (action == 'duplicate') {
+        final copy = await EventActionsApi.instance.duplicate(slug);
+        eventListRxObj.fetchEventList();
+        ToastUtil.showShortToast('Draft copy created. Edit it before publishing.');
+        await eventDetailsRxObj.fetchEventDetails(copy);
+      } else {
+        await EventActionsApi.instance.shareParticipantsCsv(
+          slug,
+          widget.event.title ?? 'Event',
+        );
+      }
+    } catch (error) {
+      ToastUtil.showShortToast(
+        moderationErrorMessage(
+          error,
+          action == 'duplicate'
+              ? "Couldn't duplicate the event."
+              : "Couldn't export the participants.",
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_busy) {
+      return Padding(
+        padding: EdgeInsets.only(left: 12.w),
+        child: const SizedBox(
+          width: 20,
+          height: 20,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: AppColor.c2196F3,
+          ),
+        ),
+      );
+    }
+    return PopupMenuButton<String>(
+      tooltip: 'More event actions',
+      icon: const Icon(Icons.more_vert, color: AppColor.c2196F3),
+      color: const Color(0xFF131E30),
+      onSelected: _run,
+      itemBuilder: (_) => const [
+        PopupMenuItem(
+          value: 'duplicate',
+          child: ListTile(
+            leading: Icon(Icons.copy_all_outlined, color: Colors.white),
+            title: Text('Duplicate', style: TextStyle(color: Colors.white)),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+        PopupMenuItem(
+          value: 'export',
+          child: ListTile(
+            leading: Icon(Icons.file_download_outlined, color: Colors.white),
+            title: Text(
+              'Export participants (CSV)',
+              style: TextStyle(color: Colors.white),
+            ),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+      ],
     );
   }
 }

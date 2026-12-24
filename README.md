@@ -75,9 +75,11 @@ until adb shell pm grant com.racerealm.app android.permission.POST_NOTIFICATIONS
 
 `integration_test/club_detail_test.dart` runs the same way against the seeded **Local Run Club**. The participant opens the club from the Club tab, asks to join, cancels and asks again. The organizer approves through the API. The participant then joins and leaves the club challenge, posts in the club, and leaves the club. The run ends where it started, so it can be repeated.
 
-`integration_test/event_create_test.dart` signs in as the organizer and creates an event with a GPS pin, a 10K distance and an access code. It checks the server stored exactly those values, saves the event unchanged from the edit screen, and checks nothing was overwritten. Then a runner is refused without the code and accepted with it, and the event is deleted. Before running it, give the emulator a position and location permission:
+`integration_test/event_create_test.dart` signs in as the organizer and creates an event with a GPS pin, a 10K distance and an access code. It checks the server stored exactly those values, saves the event unchanged from the edit screen, and checks nothing was overwritten. It also adds a second, paid "VIP" ticket and checks both tickets keep their ids after the edit. Then a runner is refused without the code and accepted with it, and the event is deleted. Before running it, give the emulator a position and location permission:
 
 ```sh
 adb emu geo fix -119.2921 36.3302
 adb shell pm grant com.racerealm.app android.permission.ACCESS_FINE_LOCATION
 ```
+
+`integration_test/race_search_test.dart` signs in as the participant and opens **Search races**. It searches by name (in any letter case), filters by Virtual and Physical, clears the search and opens a race.

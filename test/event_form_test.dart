@@ -34,37 +34,27 @@ void main() {
     );
   });
 
-  test('the form names the first thing to fix', () {
-    String? problem({
-      String title = 'Harbor 10K',
-      String distance = '',
-      bool codeOn = false,
-      String code = '',
-    }) => eventFormProblem(
-      title: title,
-      distanceKm: distance,
-      accessCodeOn: codeOn,
-      accessCode: code,
+  test('the basic info step names the first thing to fix', () {
+    expect(eventFormProblem(title: 'Harbor 10K', distanceKm: ''), isNull);
+    expect(
+      eventFormProblem(title: ' ', distanceKm: ''),
+      'Give the event a title.',
     );
-
-    expect(problem(), isNull);
-    expect(problem(title: ' '), 'Give the event a title.');
-    expect(problem(distance: 'far'), contains('kilometres'));
-    expect(problem(codeOn: true, code: 'abc'), contains('access code'));
-    expect(problem(codeOn: true, code: 'HARBOR10'), isNull);
+    expect(
+      eventFormProblem(title: 'Harbor 10K', distanceKm: 'far'),
+      contains('kilometres'),
+    );
   });
 
-  test('only values the organizer gave are sent', () {
+  test('only place values the organizer gave are sent', () {
     final empty = <String, dynamic>{};
     addEventPlaceFields(
       empty,
       location: ' Visalia ',
       pin: null,
       distanceKm: '',
-      accessCodeOn: false,
-      accessCode: 'ignored',
     );
-    expect(empty, {'location': 'Visalia', 'has_access_code': 'false'});
+    expect(empty, {'location': 'Visalia'});
 
     final full = <String, dynamic>{};
     addEventPlaceFields(
@@ -72,13 +62,70 @@ void main() {
       location: 'Visalia',
       pin: const EventPin(36.3302, -119.2921),
       distanceKm: '10',
-      accessCodeOn: true,
-      accessCode: ' HARBOR10 ',
     );
     expect(full['latitude'], '36.3302000');
     expect(full['longitude'], '-119.2921000');
     expect(full['distance_meters'], '10000');
-    expect(full['has_access_code'], 'true');
-    expect(full['access_code'], 'HARBOR10');
+  });
+
+  test('each ticket must be complete before moving on', () {
+    expect(ticketProblem([]), 'Add at least one ticket.');
+    expect(ticketProblem([TicketDraft()]), 'Give Ticket 1 a name.');
+    expect(
+      ticketProblem([TicketDraft(name: 'VIP')]),
+      'Enter a price for "VIP", or make it free.',
+    );
+    expect(ticketProblem([TicketDraft(name: 'Open', free: true)]), isNull);
+    expect(
+      ticketProblem([TicketDraft(name: 'Open', free: true, quantity: '0')]),
+      contains('how many "Open"'),
+    );
+    expect(
+      ticketProblem([
+        TicketDraft(name: 'Open', free: true, minPerUser: '3', maxPerUser: '2'),
+      ]),
+      contains('most per person'),
+    );
+    expect(
+      ticketProblem([
+        TicketDraft(name: 'Open', free: true),
+        TicketDraft(name: 'Club', free: true, codeOn: true, accessCode: 'abc'),
+      ]),
+      contains('"Club"'),
+    );
+  });
+
+  test('tickets are sent as a list, keeping their server ids', () {
+    final form = <String, dynamic>{};
+    addTicketFields(form, [
+      TicketDraft(id: 7, name: ' General ', free: true, quantity: '200'),
+      TicketDraft(
+        name: 'VIP',
+        price: '39,50',
+        quantity: '20',
+        open: false,
+        codeOn: true,
+        accessCode: ' VIP2027 ',
+      ),
+    ]);
+    expect(form, {
+      'tickets[0][id]': '7',
+      'tickets[0][name]': 'General',
+      'tickets[0][is_free]': 'true',
+      'tickets[0][quantity]': '200',
+      'tickets[0][min_per_user]': '1',
+      'tickets[0][max_per_user]': '10',
+      'tickets[0][is_access_open]': 'true',
+      'tickets[0][access_code_enabled]': 'false',
+      'tickets[1][name]': 'VIP',
+      'tickets[1][is_free]': 'false',
+      'tickets[1][price]': '39.5',
+      'tickets[1][quantity]': '20',
+      'tickets[1][min_per_user]': '1',
+      'tickets[1][max_per_user]': '10',
+      'tickets[1][is_access_open]': 'false',
+      'tickets[1][access_code_enabled]': 'true',
+      'tickets[1][access_code]': 'VIP2027',
+    });
   });
 }

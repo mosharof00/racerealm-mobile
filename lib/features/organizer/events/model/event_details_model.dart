@@ -62,6 +62,7 @@ class Data {
   DateTime? startDate;
   DateTime? endDate;
   String? locationName;
+  String? shareLink;
   String? latitude;
   String? longitude;
   String? coverUrl;
@@ -87,6 +88,7 @@ class Data {
     this.startDate,
     this.endDate,
     this.locationName,
+    this.shareLink,
     this.latitude,
     this.longitude,
     this.coverUrl,
@@ -113,6 +115,7 @@ class Data {
     DateTime? startDate,
     DateTime? endDate,
     String? locationName,
+    String? shareLink,
     String? latitude,
     String? longitude,
     String? coverUrl,
@@ -137,6 +140,7 @@ class Data {
     startDate: startDate ?? this.startDate,
     endDate: endDate ?? this.endDate,
     locationName: locationName ?? this.locationName,
+    shareLink: shareLink ?? this.shareLink,
     latitude: latitude ?? this.latitude,
     longitude: longitude ?? this.longitude,
     coverUrl: coverUrl ?? this.coverUrl,
@@ -171,6 +175,7 @@ class Data {
         : DateTime.parse(json["start_date"]),
     endDate: json["end_date"] == null ? null : DateTime.parse(json["end_date"]),
     locationName: json["location_name"],
+    shareLink: json["share_link"],
     latitude: json["latitude"],
     longitude: json["longitude"],
     coverUrl: json["cover_url"],
@@ -209,6 +214,7 @@ class Data {
     "start_date": startDate?.toIso8601String(),
     "end_date": endDate?.toIso8601String(),
     "location_name": locationName,
+    "share_link": shareLink,
     "latitude": latitude,
     "longitude": longitude,
     "cover_url": coverUrl,
