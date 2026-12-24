@@ -111,3 +111,5 @@ The demo seeder also adds "Local Winter Half", an upcoming race whose ticket cos
 - `integration_test/promo_join_test.dart` signs in as the participant and joins the Winter Half. A wrong code is refused, `LOCAL10` shows $27.00, and `RUNFREE` registers the runner without payment, so no Stripe keys are needed. Re-seed before running it again.
 
 Run the two tests one after the other. Clear the app's data in between (`adb -s <device> shell pm clear com.racerealm.app`), so the second test can sign in as the other user.
+
+`integration_test/profile_goals_test.dart` signs in as the participant and opens **Settings → App Settings**. It changes the daily step goal and the target weight (in pounds), then checks that the server saved both and that the list shows the saved values.

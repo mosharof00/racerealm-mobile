@@ -52,6 +52,7 @@ class SettingBody extends StatelessWidget {
     // App settings state
     required this.dailyStepGoal,
     required this.onDailyStepGoalChanged,
+    required this.onTargetWeightChanged,
   });
 
   final bool accountExpanded;
@@ -72,6 +73,7 @@ class SettingBody extends StatelessWidget {
   final ValueChanged<bool> onEmailChanged;
   final int dailyStepGoal;
   final ValueChanged<int> onDailyStepGoalChanged;
+  final ValueChanged<int> onTargetWeightChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -197,11 +199,14 @@ class SettingBody extends StatelessWidget {
             initialData: getUserInfoRxObj.dataFetcher.valueOrNull,
             builder: (context, snapshot) {
               final user = snapshot.data?.data?.user;
-              final int stepGoal = user?.dailyStepGoal ?? dailyStepGoal;
-              final dynamic targetWeight = user?.targetWeight;
-              final String weightText =
-                  (targetWeight != null && targetWeight.toString().isNotEmpty)
-                  ? targetWeight.toString()
+              // A new account stores 0, meaning "not set": show the default.
+              final int savedGoal = user?.dailyStepGoal ?? 0;
+              final int stepGoal = savedGoal > 0 ? savedGoal : dailyStepGoal;
+              final double? targetWeight = double.tryParse(
+                '${user?.targetWeight ?? ''}',
+              );
+              final String weightText = targetWeight != null && targetWeight > 0
+                  ? "${targetWeight.round()} lbs"
                   : "Set";
 
               return SettingExpandableTile(
@@ -227,7 +232,8 @@ class SettingBody extends StatelessWidget {
                       final v = await showDialog<int>(
                         context: context,
                         barrierDismissible: true,
-                        builder: (_) => DailyStepScreen(initialGoal: stepGoal),
+                        builder: (_) =>
+                            DailyStepScreen.steps(initialGoal: stepGoal),
                       );
                       if (v != null) onDailyStepGoalChanged(v);
                     },
@@ -250,9 +256,10 @@ class SettingBody extends StatelessWidget {
                       final v = await showDialog<int>(
                         context: context,
                         barrierDismissible: true,
-                        builder: (_) => DailyStepScreen(initialGoal: stepGoal),
+                        builder: (_) =>
+                            DailyStepScreen.weight(initialWeight: targetWeight),
                       );
-                      if (v != null) onDailyStepGoalChanged(v);
+                      if (v != null) onTargetWeightChanged(v);
                     },
                   ),
                 ],

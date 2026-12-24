@@ -4,16 +4,69 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+/// Daily step goals offered in the picker: 1,000 to 50,000 in steps of 500.
+List<int> stepGoalOptions() => [for (var v = 1000; v <= 50000; v += 500) v];
+
+/// Target weights offered in the picker, in pounds: 50 to 500.
+List<int> targetWeightOptions() => [for (var v = 50; v <= 500; v++) v];
+
+/// Options with [current] added in order when it is not one of them, so a
+/// value saved elsewhere is still shown and kept.
+List<int> optionsIncluding(List<int> options, int? current) {
+  if (current == null || current <= 0 || options.contains(current)) {
+    return options;
+  }
+  return [...options, current]..sort();
+}
+
+/// A scroll-wheel picker for one number, such as the daily step goal or the
+/// target weight. Returns the chosen value, or null on Cancel.
 class DailyStepScreen extends StatefulWidget {
-  final int initialGoal;
-  const DailyStepScreen({super.key, this.initialGoal = 6000});
+  const DailyStepScreen({
+    super.key,
+    required this.title,
+    required this.unit,
+    required this.options,
+    required this.initialValue,
+    required this.fallbackValue,
+  });
+
+  /// The daily step goal picker.
+  factory DailyStepScreen.steps({Key? key, int? initialGoal}) =>
+      DailyStepScreen(
+        key: key,
+        title: "Daily Step Goal",
+        unit: "Steps/ day",
+        options: optionsIncluding(stepGoalOptions(), initialGoal),
+        initialValue: initialGoal,
+        fallbackValue: 6000,
+      );
+
+  /// The target weight picker, in pounds.
+  factory DailyStepScreen.weight({Key? key, double? initialWeight}) {
+    final current = initialWeight?.round();
+    return DailyStepScreen(
+      key: key,
+      title: "Target Weight",
+      unit: "lbs",
+      options: optionsIncluding(targetWeightOptions(), current),
+      initialValue: current,
+      fallbackValue: 160,
+    );
+  }
+
+  final String title;
+  final String unit;
+  final List<int> options;
+  final int? initialValue;
+  final int fallbackValue;
 
   @override
   State<DailyStepScreen> createState() => _DailyStepScreenState();
 }
 
 class _DailyStepScreenState extends State<DailyStepScreen> {
-  late final List<int> _stepOptions;
+  late final List<int> _stepOptions = widget.options;
   late final FixedExtentScrollController _scrollController;
   late int _selectedGoal;
   late int _selectedIndex;
@@ -21,20 +74,11 @@ class _DailyStepScreenState extends State<DailyStepScreen> {
   @override
   void initState() {
     super.initState();
-    // Generates step goal options from 1 to 100,000 (1 lakh)
-    final Set<int> stepsSet = {1, 10, 50, 100, 250};
-    for (int i = 500; i <= 100000; i += 500) {
-      stepsSet.add(i);
-    }
-    if (widget.initialGoal >= 1 && widget.initialGoal <= 100000) {
-      stepsSet.add(widget.initialGoal);
-    }
-    _stepOptions = stepsSet.toList()..sort();
-
-    // Find initial index
-    int initialIndex = _stepOptions.indexOf(widget.initialGoal);
+    var initialIndex = _stepOptions.indexOf(
+      widget.initialValue ?? widget.fallbackValue,
+    );
     if (initialIndex == -1) {
-      initialIndex = _stepOptions.indexOf(6000);
+      initialIndex = _stepOptions.indexOf(widget.fallbackValue);
       if (initialIndex == -1) initialIndex = 0;
     }
     _selectedIndex = initialIndex;
@@ -66,7 +110,7 @@ class _DailyStepScreenState extends State<DailyStepScreen> {
           children: [
             // ── Dialog Title ──
             Text(
-              "Daily Step Goal",
+              widget.title,
               style: GoogleFonts.inter(
                 color: Colors.white,
                 fontSize: 20.sp,
@@ -147,12 +191,15 @@ class _DailyStepScreenState extends State<DailyStepScreen> {
                   SizedBox(width: 12.w),
 
                   // Suffix label
-                  Text(
-                    "Steps/ day",
-                    style: GoogleFonts.inter(
-                      color: Colors.white.withOpacity(0.4),
-                      fontSize: 14.sp,
-                      fontWeight: FontWeight.w400,
+                  Flexible(
+                    child: Text(
+                      widget.unit,
+                      softWrap: true,
+                      style: GoogleFonts.inter(
+                        color: Colors.white.withOpacity(0.4),
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.w400,
+                      ),
                     ),
                   ),
                 ],
@@ -190,6 +237,7 @@ class _DailyStepScreenState extends State<DailyStepScreen> {
                 // OK Button
                 Expanded(
                   child: GestureDetector(
+                    key: const Key('goal-ok'),
                     onTap: () => Navigator.pop(context, _selectedGoal),
                     child: Container(
                       height: 48.h,

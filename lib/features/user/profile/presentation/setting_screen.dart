@@ -49,7 +49,7 @@ class _SettingScreenState extends State<SettingScreen>
     if (initialUser != null) {
       _pushNotifEnabled = initialUser.pushNotification ?? true;
       _emailNotifEnabled = initialUser.emailNotification ?? false;
-      _dailyStepGoal = initialUser.dailyStepGoal ?? 6000;
+      _dailyStepGoal = _goalOrDefault(initialUser.dailyStepGoal);
     }
     _loadUserInfo();
     _accountCtrl = _ctrl();
@@ -69,7 +69,7 @@ class _SettingScreenState extends State<SettingScreen>
       setState(() {
         _pushNotifEnabled = user?.pushNotification ?? _pushNotifEnabled;
         _emailNotifEnabled = user?.emailNotification ?? _emailNotifEnabled;
-        _dailyStepGoal = user?.dailyStepGoal ?? _dailyStepGoal;
+        _dailyStepGoal = _goalOrDefault(user?.dailyStepGoal);
       });
     }
   }
@@ -108,6 +108,33 @@ class _SettingScreenState extends State<SettingScreen>
         setState(() => _emailNotifEnabled = !value);
       }
     }
+  }
+
+  /// A new account stores 0, meaning "not set".
+  int _goalOrDefault(int? goal) => goal != null && goal > 0 ? goal : 6000;
+
+  /// Saves the goal; the settings list shows the saved value from the server.
+  Future<void> _updateDailyStepGoal(int steps) async {
+    final previous = _dailyStepGoal;
+    setState(() => _dailyStepGoal = steps);
+    final success = await _saveGoals(dailyStepGoal: steps);
+    if (!success && mounted) setState(() => _dailyStepGoal = previous);
+  }
+
+  Future<void> _updateTargetWeight(int pounds) async {
+    await _saveGoals(targetWeight: pounds.toDouble());
+  }
+
+  Future<bool> _saveGoals({int? dailyStepGoal, double? targetWeight}) async {
+    final success = await updateProfileRxObj.updateProfileRx(
+      dailyStepGoal: dailyStepGoal,
+      targetWeight: targetWeight,
+      customSuccessMessage: dailyStepGoal != null
+          ? "Daily step goal saved"
+          : "Target weight saved",
+    );
+    if (success) await getUserInfoRxObj.fetchUserInfo();
+    return success;
   }
 
   @override
@@ -167,7 +194,8 @@ class _SettingScreenState extends State<SettingScreen>
           onPushChanged: _updatePushNotification,
           onEmailChanged: _updateEmailNotification,
           dailyStepGoal: _dailyStepGoal,
-          onDailyStepGoalChanged: (v) => setState(() => _dailyStepGoal = v),
+          onDailyStepGoalChanged: _updateDailyStepGoal,
+          onTargetWeightChanged: _updateTargetWeight,
         ),
       ),
     );

@@ -4,6 +4,7 @@ import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
 import 'package:aarongonzales01/common_widgets/custom_back_button.dart';
 import 'package:aarongonzales01/features/user/activity_history/presentation/activity_history_screen.dart';
+import 'package:aarongonzales01/networks/api_acess.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -28,7 +29,14 @@ class _ActivityTrackingScreenState extends State<ActivityTrackingScreen> {
   int _calories = 0;
   double _miles = 0.0;
   int _steps = 0;
-  final int _stepGoal = 6000;
+
+  /// The participant's saved daily goal (Settings → App Settings).
+  int get _stepGoal {
+    final goal =
+        getUserInfoRxObj.dataFetcher.valueOrNull?.data?.user?.dailyStepGoal ??
+        0;
+    return goal > 0 ? goal : 6000;
+  }
 
   // ── timer & tracking state ─────────────────────────────────────────────
   Timer? _timer;

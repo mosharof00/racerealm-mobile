@@ -28,6 +28,8 @@ final class UpdateProfileRx extends RxResponseInt<UpdateProfileModel> {
     String? avatarPath,
     int? push_notification,
     int? email_notification,
+    int? dailyStepGoal,
+    double? targetWeight,
     bool showToast = true,
     String? customSuccessMessage,
   }) async {
@@ -44,6 +46,8 @@ final class UpdateProfileRx extends RxResponseInt<UpdateProfileModel> {
         avatarPath: avatarPath,
         push_notification: push_notification,
         email_notification: email_notification,
+        dailyStepGoal: dailyStepGoal,
+        targetWeight: targetWeight,
         showToast: showToast,
         customSuccessMessage: customSuccessMessage,
       );

@@ -24,6 +24,8 @@ final class UpdateProfileApi {
     String? avatarPath,
     int? push_notification,
     int? email_notification,
+    int? dailyStepGoal,
+    double? targetWeight,
     bool showToast = true,
     String? customSuccessMessage,
   }) async {
@@ -57,6 +59,12 @@ final class UpdateProfileApi {
       }
       if (email_notification != null) {
         formDataMap["email_notification"] = email_notification;
+      }
+      if (dailyStepGoal != null) {
+        formDataMap["daily_step_goal"] = dailyStepGoal;
+      }
+      if (targetWeight != null) {
+        formDataMap["target_weight"] = targetWeight;
       }
 
       if (avatarPath != null && avatarPath.isNotEmpty) {
