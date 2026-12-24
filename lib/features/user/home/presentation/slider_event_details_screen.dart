@@ -6,6 +6,8 @@ import 'package:aarongonzales01/common_widgets/custom_back_button.dart';
 import 'package:aarongonzales01/features/organizer/events/event_form_values.dart';
 import 'package:aarongonzales01/features/moderation/moderation_api.dart';
 import 'package:aarongonzales01/features/user/home/data/race_search_api.dart';
+import 'package:aarongonzales01/features/organizer/promocodes/data/promo_code_api.dart';
+import 'package:aarongonzales01/features/user/home/data/promo_quote_api.dart';
 import 'package:aarongonzales01/features/user/home/join_event_logic.dart';
 import 'package:aarongonzales01/features/user/home/model/slider_event_details_model.dart';
 import 'package:aarongonzales01/features/user/home/widgets/join_event_sheets.dart';
@@ -1014,6 +1016,31 @@ class _SliderEventDetailsScreenState extends State<SliderEventDetailsScreen> {
         );
         if (code == null || !mounted) return null;
         body['access_code'] = code;
+      }
+
+      if (ticketPriceLabel(ticket) != 'Free') {
+        final choice = await showPromoCodeSheet(
+          context,
+          ticketName: ticket.name ?? 'Ticket',
+          priceLabel: ticketPriceLabel(ticket),
+          check: (code) async {
+            try {
+              return await PromoQuoteApi.instance.check(
+                code: code,
+                eventSlug: _slug,
+                ticketId: ticket.id,
+              );
+            } catch (error) {
+              throw promoErrorMessage(
+                error,
+                "Couldn't check the code. Try again.",
+              );
+            }
+          },
+        );
+        if (choice == null || !mounted) return null;
+        final promo = choice.quote;
+        if (promo != null) body['promo_code'] = promo.code;
       }
     }
 

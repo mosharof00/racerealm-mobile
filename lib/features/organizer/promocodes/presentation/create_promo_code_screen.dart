@@ -1,8 +1,7 @@
-import 'dart:async';
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
 import 'package:aarongonzales01/common_widgets/custom_save_button.dart';
-import 'package:aarongonzales01/features/organizer/home/model/event_list_model.dart';
+import 'package:aarongonzales01/features/organizer/promocodes/data/promo_code_api.dart';
 import 'package:aarongonzales01/features/organizer/promocodes/widgets/promo_code_model.dart';
 import 'package:aarongonzales01/features/organizer/promocodes/widgets/promo_code_spinner_input.dart';
 import 'package:aarongonzales01/features/organizer/promocodes/widgets/promo_code_date_selector.dart';
@@ -23,8 +22,8 @@ class CreatePromoCodeScreen extends StatefulWidget {
 }
 
 class _CreatePromoCodeScreenState extends State<CreatePromoCodeScreen> {
-  final _nameController = TextEditingController(text: "General Entry");
-  final _promoCodeController = TextEditingController(text: "abc123");
+  final _nameController = TextEditingController();
+  final _promoCodeController = TextEditingController();
   final _discountController = TextEditingController(text: "10");
   final _limitController = TextEditingController(text: "50");
 
@@ -34,50 +33,54 @@ class _CreatePromoCodeScreenState extends State<CreatePromoCodeScreen> {
   DateTime? _startDate;
   DateTime? _endDate;
 
-  List<Event> _eventsList = [];
-  List<String> _mockEvents = [
-    "SK City Run",
-    "Jk City Run",
-    "Summer Music Festival",
-  ];
+  /// The organizer's own events that have not ended, loaded from the server.
+  List<PromoEventOption> _events = [];
+  bool _loadingEvents = true;
+  String? _eventsError;
 
-  String _selectedDropdownEvent = "SK City Run";
-  final List<String> _selectedEvents = ["SK City Run"];
-  StreamSubscription<EventListModel>? _eventSubscription;
+  /// Slugs of the chosen events.
+  final List<String> _selectedSlugs = [];
 
   @override
   void initState() {
     super.initState();
-    eventListRxObj.fetchEventList();
-    _eventSubscription = eventListRxObj.getEventListData.listen((
-      eventListModel,
-    ) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          final events = eventListModel.data?.events ?? [];
-          if (events.isNotEmpty) {
-            final titles = events
-                .map((e) => e.title ?? "")
-                .where((t) => t.isNotEmpty)
-                .toList();
-            setState(() {
-              _eventsList = events;
-              _mockEvents = titles;
-              if (!_mockEvents.contains(_selectedDropdownEvent)) {
-                _selectedDropdownEvent = _mockEvents.first;
-                _selectedEvents.clear();
-                _selectedEvents.add(_selectedDropdownEvent);
-              }
-            });
-          }
-        }
-      });
-    });
+    _loadEvents();
   }
+
+  Future<void> _loadEvents() async {
+    setState(() {
+      _loadingEvents = true;
+      _eventsError = null;
+    });
+    try {
+      final events = await PromoCodeApi.instance.openEvents();
+      if (!mounted) return;
+      setState(() {
+        _events = events;
+        _selectedSlugs.removeWhere((s) => !events.any((e) => e.slug == s));
+        if (_selectedSlugs.isEmpty && events.isNotEmpty) {
+          _selectedSlugs.add(events.first.slug);
+        }
+        if (events.isEmpty) _applyToType = ApplyToType.all;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _eventsError = promoErrorMessage(
+          error,
+          "Couldn't load your events. Check your connection.",
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _loadingEvents = false);
+    }
+  }
+
+  String _titleFor(String slug) =>
+      _events.where((e) => e.slug == slug).firstOrNull?.title ?? slug;
 
   @override
   void dispose() {
-    _eventSubscription?.cancel();
     _nameController.dispose();
     _promoCodeController.dispose();
     _discountController.dispose();
@@ -86,11 +89,17 @@ class _CreatePromoCodeScreenState extends State<CreatePromoCodeScreen> {
   }
 
   Future<void> _selectDate(BuildContext context, bool isStart) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final first = !isStart && _startDate != null && _startDate!.isAfter(today)
+        ? _startDate!
+        : today;
+    final current = isStart ? _startDate : _endDate;
     final DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: DateTime.now(),
-      firstDate: DateTime(2025),
-      lastDate: DateTime(2030),
+      initialDate: current != null && !current.isBefore(first) ? current : first,
+      firstDate: first,
+      lastDate: DateTime(now.year + 5),
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
@@ -113,6 +122,7 @@ class _CreatePromoCodeScreenState extends State<CreatePromoCodeScreen> {
       setState(() {
         if (isStart) {
           _startDate = picked;
+          if (_endDate != null && _endDate!.isBefore(picked)) _endDate = null;
         } else {
           _endDate = picked;
         }
@@ -149,160 +159,87 @@ class _CreatePromoCodeScreenState extends State<CreatePromoCodeScreen> {
   }
 
   void _handleApplyToSelection(ApplyToType type) {
+    if (type != ApplyToType.all && _events.isEmpty) {
+      _showError(
+        _loadingEvents
+            ? "Your events are still loading"
+            : "You have no upcoming events. Create an event first, or apply the code to all events.",
+      );
+      return;
+    }
     setState(() {
       _applyToType = type;
-      if (type == ApplyToType.single) {
-        _selectedEvents.clear();
-        _selectedEvents.add(_selectedDropdownEvent);
-      } else if (type == ApplyToType.multiple) {
-        if (_mockEvents.isNotEmpty &&
-            !_selectedEvents.contains(_mockEvents.first)) {
-          _selectedEvents.add(_mockEvents.first);
-        }
-        if (_mockEvents.length > 1 &&
-            !_selectedEvents.contains(_mockEvents[1])) {
-          _selectedEvents.add(_mockEvents[1]);
-        }
-      } else {
-        _selectedEvents.clear();
-        _selectedEvents.addAll(_mockEvents);
+      if (type == ApplyToType.single && _selectedSlugs.length > 1) {
+        _selectedSlugs.removeRange(1, _selectedSlugs.length);
+      }
+      if (type != ApplyToType.all && _selectedSlugs.isEmpty) {
+        _selectedSlugs.add(_events.first.slug);
       }
     });
   }
 
-  void _handleDropdownEventChanged(String? val) {
-    if (val == null) return;
+  void _handleDropdownEventChanged(String? slug) {
+    if (slug == null) return;
     setState(() {
-      _selectedDropdownEvent = val;
       if (_applyToType == ApplyToType.single) {
-        _selectedEvents.clear();
-        _selectedEvents.add(val);
-      } else if (_applyToType == ApplyToType.multiple) {
-        if (!_selectedEvents.contains(val)) {
-          _selectedEvents.add(val);
-        }
+        _selectedSlugs
+          ..clear()
+          ..add(slug);
+      } else if (!_selectedSlugs.contains(slug)) {
+        _selectedSlugs.add(slug);
       }
     });
   }
 
-  void _handleCheckboxToggle(String event, bool? checked) {
+  void _handleCheckboxToggle(String slug, bool? checked) {
     if (checked == null) return;
     setState(() {
-      if (_applyToType == ApplyToType.single) {
-        _selectedEvents.clear();
-        if (checked) {
-          _selectedEvents.add(event);
-          _selectedDropdownEvent = event;
-        }
-      } else {
-        if (checked) {
-          if (!_selectedEvents.contains(event)) {
-            _selectedEvents.add(event);
-          }
-        } else {
-          if (_selectedEvents.length > 1) {
-            _selectedEvents.remove(event);
-          }
-        }
+      if (checked) {
+        if (!_selectedSlugs.contains(slug)) _selectedSlugs.add(slug);
+      } else if (_selectedSlugs.length > 1) {
+        _selectedSlugs.remove(slug);
       }
     });
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: const Color(0xFFD64545),
+        ),
+      );
   }
 
   Future<void> _submitForm() async {
+    FocusScope.of(context).unfocus();
     final name = _nameController.text.trim();
-    final promoCodeText = _promoCodeController.text.trim();
-    final discountValStr = _discountController.text.trim();
-    final limitStr = _limitController.text.trim();
+    final promoCodeText = _promoCodeController.text.trim().toUpperCase();
+    final appliesToAll = _applyToType == ApplyToType.all;
 
-    if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Please enter a Promo Code Name"),
-          backgroundColor: Color(0xFFD64545),
-        ),
-      );
+    final problem = promoFormProblem(
+      name: name,
+      code: promoCodeText,
+      isPercentage: _discountType == DiscountType.percentage,
+      discount: _discountController.text,
+      limit: _limitController.text,
+      start: _startDate,
+      end: _endDate,
+      appliesToAll: appliesToAll,
+      selectedEvents: _selectedSlugs.length,
+    );
+    if (problem != null) {
+      _showError(problem);
       return;
     }
 
-    if (promoCodeText.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Please enter a Promo Code"),
-          backgroundColor: Color(0xFFD64545),
-        ),
-      );
-      return;
-    }
+    final discountVal = int.tryParse(_discountController.text.trim()) ?? 0;
+    final limit = int.tryParse(_limitController.text.trim()) ?? 0;
+    final slugs = appliesToAll ? <String>[] : List<String>.from(_selectedSlugs);
 
-    final discountVal = int.tryParse(discountValStr) ?? 0;
-    if (discountVal <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Discount value must be greater than 0"),
-          backgroundColor: Color(0xFFD64545),
-        ),
-      );
-      return;
-    }
-
-    if (_discountType == DiscountType.percentage && discountVal > 100) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Percentage discount cannot exceed 100%"),
-          backgroundColor: Color(0xFFD64545),
-        ),
-      );
-      return;
-    }
-
-    final limit = int.tryParse(limitStr) ?? 0;
-    if (limit <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Usage limit must be greater than 0"),
-          backgroundColor: Color(0xFFD64545),
-        ),
-      );
-      return;
-    }
-
-    if (_startDate == null || _endDate == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Please select start and end dates"),
-          backgroundColor: Color(0xFFD64545),
-        ),
-      );
-      return;
-    }
-
-    if (_endDate!.isBefore(_startDate!)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("End date cannot be before start date"),
-          backgroundColor: Color(0xFFD64545),
-        ),
-      );
-      return;
-    }
-
-    if (_applyToType != ApplyToType.all && _selectedEvents.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Please select at least one event"),
-          backgroundColor: Color(0xFFD64545),
-        ),
-      );
-      return;
-    }
-
-    final selectedSlugs = _eventsList
-        .where((e) => _selectedEvents.contains(e.title))
-        .map((e) => e.slug)
-        .whereType<String>()
-        .toList();
-
-    final Map<String, dynamic> formDataMap = {
+    final formData = FormData.fromMap({
       'name': name,
       'code': promoCodeText,
       'discount_type': _discountType == DiscountType.percentage
@@ -310,26 +247,25 @@ class _CreatePromoCodeScreenState extends State<CreatePromoCodeScreen> {
           : 'fixed',
       'discount_value': discountVal,
       'max_uses': limit,
-      'start_date': _formatDateForApi(_startDate),
-      'end_date': _formatDateForApi(_endDate),
-      'apply_to': _applyToType == ApplyToType.single
-          ? 'single'
-          : (_applyToType == ApplyToType.multiple ? 'multiple' : 'all'),
-    };
-
-    final formData = FormData.fromMap(formDataMap);
-
-    if (_applyToType != ApplyToType.all) {
-      for (final slug in selectedSlugs) {
-        formData.fields.add(MapEntry('event_slugs[]', slug));
-      }
+      if (_startDate != null) 'start_date': _formatDateForApi(_startDate),
+      if (_endDate != null) 'end_date': _formatDateForApi(_endDate),
+      'apply_to': switch (_applyToType) {
+        ApplyToType.single => 'single',
+        ApplyToType.multiple => 'multiple',
+        ApplyToType.all => 'all',
+      },
+    });
+    for (final slug in slugs) {
+      formData.fields.add(MapEntry('event_slugs[]', slug));
     }
 
     final success = await createPromoCodeRxObj.createPromoCodeRx(formData);
+    if (!success || !mounted) return;
 
-    if (success) {
-      promoCodeListRxObj.fetchPromoCodeList();
-      final promoCode = PromoCode(
+    promoCodeListRxObj.fetchPromoCodeList();
+    NavigationService.navigateTo(
+      Routes.promoCodeCreatedScreen,
+      arguments: PromoCode(
         name: name,
         discountType: _discountType,
         discountValue: discountVal,
@@ -337,15 +273,10 @@ class _CreatePromoCodeScreenState extends State<CreatePromoCodeScreen> {
         startDate: _startDate,
         endDate: _endDate,
         applyTo: _applyToType,
-        selectedEvents: List.from(_selectedEvents),
+        selectedEvents: [for (final slug in slugs) _titleFor(slug)],
         promoCode: promoCodeText,
-      );
-
-      NavigationService.navigateTo(
-        Routes.promoCodeCreatedScreen,
-        arguments: promoCode,
-      );
-    }
+      ),
+    );
   }
 
   @override
@@ -397,14 +328,17 @@ class _CreatePromoCodeScreenState extends State<CreatePromoCodeScreen> {
           children: [
             _buildLabel("Promo Code Name"),
             _buildTextField(
+              key: const Key('promo-name'),
               controller: _nameController,
-              hintText: "Enter code name",
-            ), 
+              hintText: "e.g. Early bird",
+            ),
             SizedBox(height: 16.h),
             _buildLabel("Promo Code"),
             _buildTextField(
+              key: const Key('promo-code'),
               controller: _promoCodeController,
-              hintText: "abc135",
+              hintText: "e.g. EARLY10",
+              capitals: true,
             ),
             SizedBox(height: 16.h),
             _buildLabel("Discount Type"),
@@ -463,7 +397,7 @@ class _CreatePromoCodeScreenState extends State<CreatePromoCodeScreen> {
                       PromoCodeDateSelector(
                         dateString: _startDate != null
                             ? _formatDate(_startDate)
-                            : "Start time",
+                            : "Today",
                         isSelected: _startDate != null,
                         onTap: () => _selectDate(context, true),
                       ),
@@ -479,7 +413,7 @@ class _CreatePromoCodeScreenState extends State<CreatePromoCodeScreen> {
                       PromoCodeDateSelector(
                         dateString: _endDate != null
                             ? _formatDate(_endDate)
-                            : "End time",
+                            : "No end date",
                         isSelected: _endDate != null,
                         onTap: () => _selectDate(context, false),
                       ),
@@ -490,6 +424,8 @@ class _CreatePromoCodeScreenState extends State<CreatePromoCodeScreen> {
             ),
             SizedBox(height: 20.h),
             _buildLabel("Apply To"),
+            if (_loadingEvents || _eventsError != null || _events.isEmpty)
+              _buildEventsNotice(),
             ApplyToCard(
               isSelected: _applyToType == ApplyToType.single,
               title: "Single Event",
@@ -510,7 +446,7 @@ class _CreatePromoCodeScreenState extends State<CreatePromoCodeScreen> {
               subtitle: "Current and future events",
               onTap: () => _handleApplyToSelection(ApplyToType.all),
             ),
-            if (_applyToType != ApplyToType.all) ...[
+            if (_applyToType != ApplyToType.all && _events.isNotEmpty) ...[
               SizedBox(height: 20.h),
               _buildLabel("Select event"),
               _buildEventDropdown(),
@@ -523,6 +459,7 @@ class _CreatePromoCodeScreenState extends State<CreatePromoCodeScreen> {
               valueListenable: createPromoCodeRxObj.isLoading,
               builder: (context, isLoading, child) {
                 return CustomSaveButton(
+                  key: const Key('promo-submit'),
                   btnText: 'Continue',
                   isLoading: isLoading,
                   onCall: () {
@@ -553,8 +490,10 @@ class _CreatePromoCodeScreenState extends State<CreatePromoCodeScreen> {
   }
 
   Widget _buildTextField({
+    Key? key,
     required TextEditingController controller,
     required String hintText,
+    bool capitals = false,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -563,7 +502,11 @@ class _CreatePromoCodeScreenState extends State<CreatePromoCodeScreen> {
         border: Border.all(color: const Color(0xFF1C2A35), width: 1.w),
       ),
       child: TextField(
+        key: key,
         controller: controller,
+        textCapitalization: capitals
+            ? TextCapitalization.characters
+            : TextCapitalization.sentences,
         cursorColor: AppColor.c2196F3,
         style: const TextStyle(color: Colors.white),
         decoration: InputDecoration(
@@ -579,7 +522,37 @@ class _CreatePromoCodeScreenState extends State<CreatePromoCodeScreen> {
     );
   }
 
+  Widget _buildEventsNotice() {
+    final String text;
+    if (_loadingEvents) {
+      text = "Loading your events…";
+    } else if (_eventsError != null) {
+      text = _eventsError!;
+    } else {
+      text =
+          "You have no upcoming events yet, so this code can only apply to all events.";
+    }
+    return Padding(
+      padding: EdgeInsets.only(bottom: 12.h),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(color: const Color(0xFF8E9AA5), fontSize: 13.sp),
+            ),
+          ),
+          if (_eventsError != null)
+            TextButton(onPressed: _loadEvents, child: const Text("Retry")),
+        ],
+      ),
+    );
+  }
+
   Widget _buildEventDropdown() {
+    final value = _selectedSlugs.isNotEmpty
+        ? _selectedSlugs.last
+        : _events.first.slug;
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 16.w),
       decoration: BoxDecoration(
@@ -589,21 +562,24 @@ class _CreatePromoCodeScreenState extends State<CreatePromoCodeScreen> {
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
-          value: _selectedDropdownEvent,
+          key: const Key('promo-event-dropdown'),
+          value: value,
           dropdownColor: const Color(0xFF111A20),
           icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
           isExpanded: true,
           style: const TextStyle(color: Colors.white, fontSize: 14),
           onChanged: _handleDropdownEventChanged,
-          items: _mockEvents.map((String item) {
-            return DropdownMenuItem<String>(
-              value: item,
-              child: Text(
-                "($item)",
-                style: const TextStyle(color: Colors.white),
+          items: [
+            for (final event in _events)
+              DropdownMenuItem<String>(
+                value: event.slug,
+                child: Text(
+                  event.title,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white),
+                ),
               ),
-            );
-          }).toList(),
+          ],
         ),
       ),
     );
@@ -611,35 +587,40 @@ class _CreatePromoCodeScreenState extends State<CreatePromoCodeScreen> {
 
   Widget _buildSelectedEventsList() {
     final itemsToShow = _applyToType == ApplyToType.single
-        ? [_selectedDropdownEvent]
-        : _mockEvents;
+        ? _events.where((e) => _selectedSlugs.contains(e.slug)).toList()
+        : _events;
 
     return Column(
-      children: itemsToShow.map((event) {
-        final isChecked = _selectedEvents.contains(event);
-        return Container(
-          margin: EdgeInsets.only(bottom: 8.h),
-          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
-          decoration: BoxDecoration(
-            color: const Color(0xFF111A20),
-            borderRadius: BorderRadius.circular(12.r),
-            border: Border.all(color: const Color(0xFF1C2A35), width: 1.w),
+      children: [
+        for (final event in itemsToShow)
+          Container(
+            margin: EdgeInsets.only(bottom: 8.h),
+            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 4.h),
+            decoration: BoxDecoration(
+              color: const Color(0xFF111A20),
+              borderRadius: BorderRadius.circular(12.r),
+              border: Border.all(color: const Color(0xFF1C2A35), width: 1.w),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    event.title,
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ),
+                Checkbox(
+                  key: Key('promo-event-${event.slug}'),
+                  value: _selectedSlugs.contains(event.slug),
+                  activeColor: AppColor.c2196F3,
+                  checkColor: Colors.white,
+                  side: const BorderSide(color: Color(0xFF454F5B)),
+                  onChanged: (val) => _handleCheckboxToggle(event.slug, val),
+                ),
+              ],
+            ),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text("($event)", style: const TextStyle(color: Colors.white)),
-              Checkbox(
-                value: isChecked,
-                activeColor: AppColor.c2196F3,
-                checkColor: Colors.white,
-                side: const BorderSide(color: Color(0xFF454F5B)),
-                onChanged: (val) => _handleCheckboxToggle(event, val),
-              ),
-            ],
-          ),
-        );
-      }).toList(),
+      ],
     );
   }
 }

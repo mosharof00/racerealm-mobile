@@ -1,5 +1,6 @@
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
 import 'package:aarongonzales01/assets_helper/app_fonts.dart';
+import 'package:aarongonzales01/features/organizer/promocodes/data/promo_code_api.dart';
 import 'package:aarongonzales01/features/organizer/promocodes/model/promo_code_details_model.dart';
 import 'package:aarongonzales01/features/organizer/promocodes/widgets/delete_promo_code_dialog.dart';
 import 'package:aarongonzales01/helpers/toast.dart';
@@ -19,6 +20,33 @@ class PromoCodeDetailsScreen extends StatefulWidget {
 
 class _PromoCodeDetailsScreenState extends State<PromoCodeDetailsScreen> {
   bool _isInactive = false;
+  bool _savingStatus = false;
+
+  /// Saves the switch on the server; participants cannot use an inactive
+  /// code. The switch goes back if saving fails.
+  Future<void> _setInactive(bool inactive) async {
+    final slug = widget.promoData["slug"] ?? "";
+    if (slug.isEmpty) return;
+    setState(() {
+      _isInactive = inactive;
+      _savingStatus = true;
+    });
+    try {
+      await PromoCodeApi.instance.setActive(slug, !inactive);
+      ToastUtil.showShortToast(
+        inactive ? "Promo code turned off" : "Promo code turned on",
+      );
+      promoCodeListRxObj.fetchPromoCodeList();
+      promoCodeDetailsRxObj.fetchPromoCodeDetails(slug);
+    } catch (error) {
+      if (mounted) setState(() => _isInactive = !inactive);
+      ToastUtil.showShortToast(
+        promoErrorMessage(error, "Couldn't update the promo code."),
+      );
+    } finally {
+      if (mounted) setState(() => _savingStatus = false);
+    }
+  }
 
   @override
   void initState() {
@@ -171,8 +199,7 @@ class _PromoCodeDetailsScreenState extends State<PromoCodeDetailsScreen> {
             if (progressRatio > 1.0) progressRatio = 1.0;
             int progressPercent = (progressRatio * 100).toInt();
 
-            final isInactive =
-                _isInactive || rawStatus.toLowerCase() == "inactive";
+            final isInactive = _isInactive;
 
             return Scaffold(
               backgroundColor: const Color(0xFF061115),
@@ -486,16 +513,15 @@ class _PromoCodeDetailsScreenState extends State<PromoCodeDetailsScreen> {
                                   ),
                                 ),
                                 Switch.adaptive(
+                                  key: const Key('promo-inactive-switch'),
                                   value: _isInactive,
                                   activeThumbColor: AppColor.c2196F3,
                                   activeTrackColor: const Color(0x332196F3),
                                   inactiveThumbColor: Colors.white54,
                                   inactiveTrackColor: const Color(0xFF2B3338),
-                                  onChanged: (val) {
-                                    setState(() {
-                                      _isInactive = val;
-                                    });
-                                  },
+                                  onChanged: _savingStatus
+                                      ? null
+                                      : _setInactive,
                                 ),
                               ],
                             ),

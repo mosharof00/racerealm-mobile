@@ -1,3 +1,4 @@
+import 'package:aarongonzales01/features/user/home/data/promo_quote_api.dart';
 import 'package:aarongonzales01/features/user/home/join_event_logic.dart';
 import 'package:aarongonzales01/features/user/home/model/slider_event_details_model.dart';
 import 'package:flutter/material.dart';
@@ -194,6 +195,170 @@ Future<String?> showAccessCodeSheet(BuildContext context, String ticketName) {
       ),
     ),
   ).whenComplete(controller.dispose);
+}
+
+/// What the participant chose on the promo code sheet.
+final class PromoChoice {
+  const PromoChoice([this.quote]);
+
+  /// The checked code, or null to pay the full price.
+  final PromoQuote? quote;
+}
+
+/// Offers an optional promo code for a paid ticket. [check] asks the server
+/// and throws a readable message when the code does not apply. Returns null
+/// if the participant closed the sheet.
+Future<PromoChoice?> showPromoCodeSheet(
+  BuildContext context, {
+  required String ticketName,
+  required String priceLabel,
+  required Future<PromoQuote> Function(String code) check,
+}) {
+  return _showDarkSheet<PromoChoice>(
+    context,
+    _PromoCodeForm(
+      ticketName: ticketName,
+      priceLabel: priceLabel,
+      check: check,
+    ),
+  );
+}
+
+class _PromoCodeForm extends StatefulWidget {
+  const _PromoCodeForm({
+    required this.ticketName,
+    required this.priceLabel,
+    required this.check,
+  });
+
+  final String ticketName;
+  final String priceLabel;
+  final Future<PromoQuote> Function(String code) check;
+
+  @override
+  State<_PromoCodeForm> createState() => _PromoCodeFormState();
+}
+
+class _PromoCodeFormState extends State<_PromoCodeForm> {
+  final _controller = TextEditingController();
+  PromoQuote? _quote;
+  String? _error;
+  bool _checking = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _apply() async {
+    final code = _controller.text.trim();
+    if (code.isEmpty) {
+      setState(() => _error = 'Enter a promo code');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _checking = true;
+      _error = null;
+      _quote = null;
+    });
+    try {
+      final quote = await widget.check(code);
+      if (mounted) setState(() => _quote = quote);
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final quote = _quote;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sheetTitle(
+          'Have a promo code?',
+          '${widget.ticketName} · ${widget.priceLabel}',
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextField(
+                key: const Key('promo-code-field'),
+                controller: _controller,
+                textCapitalization: TextCapitalization.characters,
+                style: const TextStyle(color: Colors.white),
+                decoration: _fieldDecoration(
+                  'Enter promo code',
+                ).copyWith(errorText: _error, errorMaxLines: 3),
+                onChanged: (_) {
+                  if (_quote != null || _error != null) {
+                    setState(() {
+                      _quote = null;
+                      _error = null;
+                    });
+                  }
+                },
+                onSubmitted: (_) => _apply(),
+              ),
+            ),
+            SizedBox(width: 10.w),
+            SizedBox(
+              height: 50.h,
+              child: OutlinedButton(
+                key: const Key('promo-apply'),
+                onPressed: _checking ? null : _apply,
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: _primary),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                ),
+                child: _checking
+                    ? SizedBox(
+                        width: 18.w,
+                        height: 18.w,
+                        child: const CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: _primary,
+                        ),
+                      )
+                    : const Text('Apply', style: TextStyle(color: _primary)),
+              ),
+            ),
+          ],
+        ),
+        if (quote != null) ...[
+          SizedBox(height: 10.h),
+          Row(
+            children: [
+              Icon(Icons.check_circle, color: Colors.greenAccent, size: 18.sp),
+              SizedBox(width: 6.w),
+              Expanded(
+                child: Text(
+                  '${quote.code}: ${quote.summary}',
+                  key: const Key('promo-summary'),
+                  style: TextStyle(color: Colors.white, fontSize: 14.sp),
+                ),
+              ),
+            ],
+          ),
+        ],
+        SizedBox(height: 18.h),
+        _primaryButton(
+          quote == null
+              ? 'Continue without a code'
+              : 'Continue with ${quote.code}',
+          () => Navigator.of(context).pop(PromoChoice(quote)),
+        ),
+      ],
+    );
+  }
 }
 
 /// Collects the organizer's required details. Known profile values are

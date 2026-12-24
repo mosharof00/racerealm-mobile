@@ -104,3 +104,10 @@ At the end it cancels whatever it left pending, so the balance is back to $120 a
 - checks the confirmation, the points left and **My orders**
 
 Card payment needs Stripe test keys in the backend `.env` (`STRIPE_KEY`, `STRIPE_SECRET`). Without them, checkout offers points only.
+
+The demo seeder also adds "Local Winter Half", an upcoming race whose ticket costs $30, and two promo codes from the demo organizer: `LOCAL10` takes 10% off any of their events, and `RUNFREE` makes the Winter Half free. Each re-seed reopens the race and resets both codes.
+
+- `integration_test/promo_code_test.dart` signs in as the organizer. It creates a code for the Winter Half (ended races are not offered), turns the code off, then deletes it.
+- `integration_test/promo_join_test.dart` signs in as the participant and joins the Winter Half. A wrong code is refused, `LOCAL10` shows $27.00, and `RUNFREE` registers the runner without payment, so no Stripe keys are needed. Re-seed before running it again.
+
+Run the two tests one after the other. Clear the app's data in between (`adb -s <device> shell pm clear com.racerealm.app`), so the second test can sign in as the other user.

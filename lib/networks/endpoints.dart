@@ -261,6 +261,7 @@ final class Endpoints {
   //
 
   static String createPromoCode() => "/v1/promo-codes";
+  static String validatePromoCode() => "/v1/promo-codes/validate";
   static String showPromoCodeDetails(String slug) => "/v1/promo-codes/$slug";
   static String deletePromoCode(String slug) => "/v1/promo-codes/$slug";
   static String promoCodeList({String? status, int? perPage, int? page}) {
