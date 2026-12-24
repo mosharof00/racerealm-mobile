@@ -198,7 +198,7 @@ class UpcomingEventsSection extends StatelessWidget {
                               const SizedBox(height: 8),
 
                               /// POINTS
-                              Row(
+                              if ((event.points ?? 0) > 0) Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [

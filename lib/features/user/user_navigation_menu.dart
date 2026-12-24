@@ -1,3 +1,4 @@
+import 'package:aarongonzales01/common_widgets/still_building.dart';
 import 'package:aarongonzales01/assets_helper/app_icons.dart';
 import 'package:aarongonzales01/features/user/activity_tracking/presentation/activity_tracking_screen.dart';
 import 'package:aarongonzales01/features/user/home/presentation/user_home_screen.dart';
@@ -34,7 +35,7 @@ class _UserNavigationMenuState extends State<UserNavigationMenu> {
     // RoutesAll(),
     // Social(),
     // Shop(),
-    const RoutesScreen(),
+    const StillBuilding(child: RoutesScreen()),
     const SocialScreen(),
     const ShopScreen(),
   ];
@@ -83,7 +84,7 @@ class _UserNavigationMenuState extends State<UserNavigationMenu> {
           child: FloatingActionButton(
             onPressed: () {
               // Add action here
-              Get.to(() => const ActivityTrackingScreen());
+              Get.to(() => const StillBuilding(child: ActivityTrackingScreen()));
             },
             backgroundColor: const Color(0xFF266FEF), // Bright blue from design
             elevation: 4,

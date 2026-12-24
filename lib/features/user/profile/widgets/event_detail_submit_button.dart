@@ -1,3 +1,4 @@
+import 'package:aarongonzales01/common_widgets/still_building.dart';
 import 'package:aarongonzales01/features/user/profile/presentation/submit_results_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -13,7 +14,7 @@ class EventDetailSubmitButton extends StatelessWidget {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (context) => const SubmitResultsScreen(),
+            builder: (context) => const StillBuilding(child: SubmitResultsScreen()),
           ),
         );
       },

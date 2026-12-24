@@ -142,7 +142,7 @@ class _SuggestionCard extends StatelessWidget {
                 ),
                 SizedBox(height: 4.h),
                 Text(
-                  "Progress: ${suggestion.progressPercentage ?? 0}%",
+                  "${suggestion.progressPercentage ?? 0}% of spots taken",
                   style: TextFontStyle.textStyle14InterW400.copyWith(
                     fontSize: 12.sp,
                     color: AppColor.cD5D6D6,

@@ -25,7 +25,7 @@ class LoginHeader extends StatelessWidget {
         ),
         SizedBox(height: 12.h),
         Text(
-          'Ready to , challenge yourself,\nreach new milestones',
+          'Ready to race, challenge yourself,\nreach new milestones',
           style: TextStyle(
             color: Colors.white70,
             fontSize: 14.sp,

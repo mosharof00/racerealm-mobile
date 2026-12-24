@@ -18,7 +18,7 @@ class AdventureCard extends StatelessWidget {
         ? "Popular"
         : (adventure.tag == Tag.NEW
             ? "New"
-            : (tagValues.reverse[adventure.tag] ?? "New"));
+            : "");
 
     return GestureDetector(
       onTap: () {

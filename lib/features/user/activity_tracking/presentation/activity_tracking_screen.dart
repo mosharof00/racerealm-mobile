@@ -1,3 +1,4 @@
+import 'package:aarongonzales01/common_widgets/still_building.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:aarongonzales01/assets_helper/app_colors.dart';
@@ -381,7 +382,7 @@ class _ActivityTrackingScreenState extends State<ActivityTrackingScreen> {
                             child: GestureDetector(
                               onTap: () {
                                 // TODO: navigate to history screen
-                                Get.to(() => const ActivityHistoryScreen());
+                                Get.to(() => const StillBuilding(child: ActivityHistoryScreen()));
                               },
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,

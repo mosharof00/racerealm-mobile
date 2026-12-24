@@ -428,7 +428,7 @@ class _RankWiseEventLeaderboardParticipantScreenState
                                       : participant.username) ??
                                   '';
                               final distance =
-                                  "${participant.eventDistanceMeters ?? '0'} miles";
+                                  raceDistanceLabel(participant.eventDistanceMeters);
                               final time = switch (participant.recordedTimeMs) {
                                 final ms? => formatRaceTime(ms, exact: true),
                                 null when participant.raceStatus == 'dnf' =>
@@ -945,4 +945,11 @@ class _FilterOptionsDialogState extends State<FilterOptionsDialog> {
       ),
     );
   }
+}
+
+/// "5 km" or "21.1 km" from metres; empty when the race has no distance.
+String raceDistanceLabel(Object? meters) {
+  final km = (double.tryParse('${meters ?? ''}') ?? 0) / 1000;
+  if (km <= 0) return '';
+  return '${km.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '')} km';
 }

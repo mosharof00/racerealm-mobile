@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import 'package:aarongonzales01/common_widgets/still_building.dart';
 import 'package:aarongonzales01/common_widgets/custom_back_button.dart';
 import 'package:aarongonzales01/features/user/profile/presentation/manual_upload_screen.dart';
 import 'package:aarongonzales01/features/user/profile/presentation/recent_activities_screen.dart';
@@ -102,21 +103,21 @@ class _SubmitResultsScreenState extends State<SubmitResultsScreen> {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => const RecentActivitiesScreen(),
+                            builder: (context) => const StillBuilding(child: RecentActivitiesScreen()),
                           ),
                         );
                       } else if (index == 1) {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => const SyncFromDeviceScreen(),
+                            builder: (context) => const StillBuilding(child: SyncFromDeviceScreen()),
                           ),
                         );
                       } else if (index == 2) {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => const ManualUploadScreen(),
+                            builder: (context) => const StillBuilding(child: ManualUploadScreen()),
                           ),
                         );
                       }
